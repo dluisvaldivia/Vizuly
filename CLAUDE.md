@@ -31,6 +31,7 @@ portfolio piece second.** When a choice is between "works every single time" and
 | Scope, build order, v2, deploy | `.claude/rules/ROADMAP.md` |
 | Resolution engine | `src/aac/CLAUDE.md` |
 | Deepgram and the API key | `src/speech/CLAUDE.md` |
+| Letter deck vocabulary, how to add a word | `docs/mazos-vocabulario.md` |
 
 ## Traps to know before you touch anything
 
@@ -67,6 +68,26 @@ portfolio piece second.** When a choice is between "works every single time" and
 - **Spanish syllable rules live in `src/aac/syllables.ts` and are shared** by the generator
   and the browser fallback. English deliberately does not split: it needs a dictionary, and a
   wrong split spoken aloud teaches the child something false.
+- **Every deck word must resolve to a pictogram, and `npm run audit:decks` is what proves it.**
+  78 Spanish deck words once resolved to nothing, so the card showed "?" forever, and ten more
+  resolved to something a child must not see. ARASAAC tags its own catalogue, so `pipa` came
+  back `smoking`/`drugs` and `vino` came back `alcoholism`. Run the audit after editing a deck.
+- **A deck word's age band is how familiar the CONCEPT is, never how long the word is.**
+  Conflating the two once put every long word in band 9, `ambulancia` and `aguacate` included,
+  and left band 3 with no four-syllable cards at all. The two are independent axes.
+- **Spanish spelling is not substring matching.** `c` before a/o/u is the `k` deck, `c` before
+  e/i is `z-c`, and `ch` has its own. Same split for ga/go/gu against ge/gi, and for initial
+  or doubled `r` against a single `r` between vowels. A naive `includes()` put `lechuga` in the
+  `z-c` deck. `trabadas` means a closed syllable, so ask `syllabify`, do not guess.
+- **English deck placement and syllable counts cannot be computed at all.** The decks ask for
+  "short a only", "hard c only", "no silent k", "the s sound but not z", none of which follow
+  from the spelling. Place an English word by its initial sound, by hand, and write its
+  syllable count by hand too.
+- **`GET /api/pictograms/all/{lang}` returns the whole catalogue in one request**, 13,827
+  pictograms with `keywords`, `categories`, `tags` and `meaning`, the dictionary definition.
+  `meaning` is the only thing that separates `bota` 5401, "odre pequeño de vino", from `bota`
+  8299, "calzado que resguarda el pie". Identical labels, different drawings: to judge a
+  symbol you have to look at it.
 
 ## Profiles, age bands and ratings
 
@@ -74,7 +95,10 @@ portfolio piece second.** When a choice is between "works every single time" and
   at a time. No children means an unnamed child at band 3. A child's name appears only in
   game mode labels, never in code, comments, tests or docs.
 - The age band (3, 6 or 9, meaning 3 to 5, 6 to 8, 9 to 11) filters **letter cards only**,
-  via `DeckWord.age` (absent means 3). It never changes what the strip resolves.
+  via `DeckWord.age` (absent means 3). It never changes what the strip resolves. The band is
+  about the concept, not the word: `ambulancia` has four syllables and is band 3. Syllable
+  count is a separate filter, and the chips come from the data, so a band sees a syllable
+  length only if some word in that band has it.
 - Swipe ratings live in `vizuly.ratings.v1`, keyed by child then `lang.word`, clamped -3..3.
   They only change the **order** cards come up in (`orderByScore`), never which words exist
   and never which pictogram a word shows. They are not shown to the child.
@@ -88,6 +112,7 @@ npm run lint      eslint
 npm test          vitest
 npm run deploy    build + publish to GitHub Pages
 npm run voices    optionally pre-record words with Deepgram Aura-2 (costs money)
+npm run audit:decks check every letter-card word against the live ARASAAC catalogue
 ```
 
 Words are normally recorded on demand, in the browser, the first time they appear, and then
