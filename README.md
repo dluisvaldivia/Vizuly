@@ -12,11 +12,13 @@ WORK IN PROGRESS: visit **[VIZUALY](https://dluisvaldivia.github.io/Vizuly/)**
 
 ```bash
 npm install
-cp .env.example .env     # then add your Deepgram API key
 npm run dev
 ```
 
 Open the URL Vite prints. The app is served under `/Vizuly/`.
+
+Typing and pictograms need no setup at all. The microphone needs a Deepgram key in `.env`,
+see Configuration below, and everything else keeps working without one.
 
 ## Commands
 
