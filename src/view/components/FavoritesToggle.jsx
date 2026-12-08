@@ -20,7 +20,7 @@ const FavoritesToggle = forwardRef(function FavoritesToggle({ active, onToggle, 
     <button
       ref={ref}
       type="button"
-      className={`game-mode-toggle${active ? ' is-active' : ''}`}
+      className={`game-mode-toggle game-mode-toggle--favorites${active ? ' is-active' : ''}`}
       onClick={onToggle}
       aria-pressed={active}
       aria-label={active ? labels.off : labels.on}

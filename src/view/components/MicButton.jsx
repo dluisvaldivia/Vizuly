@@ -1,8 +1,8 @@
+import { PiHandTapFill } from 'react-icons/pi';
 import { useRef } from 'react';
 
 import MicWave from './MicWave.jsx';
 import MicLevelMeter from './MicLevelMeter.jsx';
-import touchIcon from '../../assets/touchicon.png';
 
 /**
  * The microphone control and its listening indicator.
@@ -83,7 +83,7 @@ export default function MicButton({
           ) : null}
 
           {status === 'idle' ? (
-            <img className="mic__touch-icon" src={touchIcon} alt="" aria-hidden="true" />
+            <PiHandTapFill className="mic__touch-icon" aria-hidden="true" />
           ) : null}
         </button>
 

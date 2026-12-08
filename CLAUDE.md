@@ -32,6 +32,8 @@ portfolio piece second.** When a choice is between "works every single time" and
 | Resolution engine | `src/aac/CLAUDE.md` |
 | Deepgram and the API key | `src/speech/CLAUDE.md` |
 | Letter deck vocabulary, how to add a word | `docs/mazos-vocabulario.md` |
+| Family accounts, sync and stories (Worker) | `worker/README.md` |
+| Looks, colour tokens, type, logo | `DESIGN.md` |
 
 ## Traps to know before you touch anything
 
@@ -89,6 +91,9 @@ portfolio piece second.** When a choice is between "works every single time" and
   8299, "calzado que resguarda el pie". Identical labels, different drawings: to judge a
   symbol you have to look at it.
 
+- **Automated browser tests spend Deepgram credit** unless they block `api.deepgram.com`:
+  recording new words is on by default and every fresh browser has a fresh daily limit.
+
 ## Profiles, age bands and ratings
 
 - Children live in `vizuly.children.v1` (`src/controllers/childrenController.js`), one active
@@ -100,8 +105,63 @@ portfolio piece second.** When a choice is between "works every single time" and
   count is a separate filter, and the chips come from the data, so a band sees a syllable
   length only if some word in that band has it.
 - Swipe ratings live in `vizuly.ratings.v1`, keyed by child then `lang.word`, clamped -3..3.
-  They only change the **order** cards come up in (`orderByScore`), never which words exist
-  and never which pictogram a word shows. They are not shown to the child.
+  They change the **order** cards come up in (`orderByScore`, and "again" brings a card back
+  three cards later) and which words a story practises (`storyWords.ts`). Never which words
+  exist and never which pictogram a word shows. Not shown to the child: the adult panel has
+  the counts.
+- What is saved with no profile is keyed `default`, and `adoptDefault` hands it to the first
+  child, whether that child is added here or arrives from the family account.
+
+## Family accounts, sync and stories
+
+- Optional and additive. Unset `VITE_SYNC_URL` or `VITE_GOOGLE_CLIENT_ID` and there is no
+  sync and no account UI. A dead Worker costs sync and new stories, never the strip.
+- Sign-in is closed: only `ALLOWED_EMAILS` and people they invite. Keep it that way.
+- Sync is one record per child, rating, favourites list, correction and story, so two devices
+  never overwrite each other's swipes. A deletion is a record too.
+- Children's names are stored in the family's D1 database. They are never sent to the story
+  model.
+- Stories are written by `openai/gpt-oss-20b` on Groq (`worker/src/story.js`), on the free
+  plan. The request carries no free text, the Worker checks every word against its own
+  vocabulary and holds the daily limits, and the app needs a long press to ask.
+- `gpt-oss-120b` was tried and wrote far too little. The small model also runs short at times:
+  the prompt asks for a paragraph count because a word count alone was ignored.
+- After editing a letter deck, run `node scripts/story-vocabulary.mjs` and redeploy the
+  Worker. A test fails if the two drift apart.
+- Never put the Google client id, the email list or an API key in a committed file.
+
+## Settings, keys and publishing
+
+| Name | Where it goes |
+|---|---|
+| `VITE_DEEPGRAM_API_KEY` | `.env` and GitHub repository secrets |
+| `VITE_SYNC_URL` | `.env` and GitHub repository secrets |
+| `VITE_GOOGLE_CLIENT_ID` | `.env` and GitHub repository secrets |
+| `GOOGLE_CLIENT_ID`, `ALLOWED_EMAILS`, `GROQ_API_KEY` | `wrangler secret put`, run inside `worker/` |
+
+- A push to `main` publishes the app. The Worker is separate: `npx wrangler deploy` inside
+  `worker/`, after any change there or to a letter deck.
+- Everything starting with `VITE_` is copied as plain text into the published JavaScript. For
+  the Deepgram key that is a real exposure and the main open problem: the fix is for the
+  Worker to hold it and hand signed-in adults a short-lived token, at the price of speech
+  needing sign-in.
+- Google sign-in works on `localhost:5173`, `localhost:5174` and the Pages site only.
+
+## Looks
+
+Warm (default) or calm, each light or dark, chosen in the adult panel. Tokens, type and logo
+are in `DESIGN.md`. Every theme block in `_themes.scss` defines every colour, and pictograms
+stay on white in all four.
+
+## What is saved and synced
+
+Profiles, ratings, favourites, corrections and stories. There is no history of cards looked
+at or words said. The word to pictogram cache and the device settings are not synced.
+
+## Not yet confirmed on real use
+
+A story created from the app by a signed-in adult, sync onto a second real device, a real
+tablet and a real microphone.
 
 ## Commands
 
@@ -113,6 +173,7 @@ npm test          vitest
 npm run deploy    build + publish to GitHub Pages
 npm run voices    optionally pre-record words with Deepgram Aura-2 (costs money)
 npm run audit:decks check every letter-card word against the live ARASAAC catalogue
+node scripts/story-vocabulary.mjs   refresh the Worker's word list after a deck edit
 ```
 
 Words are normally recorded on demand, in the browser, the first time they appear, and then

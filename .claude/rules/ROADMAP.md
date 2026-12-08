@@ -18,9 +18,9 @@ Do not build these:
 - Embeddings or vector search
 - Any generative image fallback
 - Sign language
-- User accounts, progress tracking, scoring, timers, streaks. Child profiles and swipe
-  ratings are not this: they are local, unsynced, never shown to the child, and only reorder
-  letter cards. An adult can clear them.
+- Progress tracking, scoring, timers, streaks. Child profiles and swipe ratings are not
+  this: they are never shown to the child, only reorder letter cards and choose story words,
+  and an adult can clear them. (Adult accounts were added after v1, see below.)
 
 Do not add spaCy or compromise.js. For a closed child vocabulary a curated map beats a full
 NLP library, and it is debuggable by a human at 11pm when a symbol is wrong.
@@ -60,60 +60,30 @@ that is permanently cached, so that even the generated image is always the same 
 The only obligation this creates on v1: keep `resolve(word, lang)` clean enough that the
 migration is a one-file change touching no UI code.
 
-### The sync backend, built
+### The backend, built
 
-Profile sync exists: a Cloudflare Worker in `worker/`, with one KV namespace, deployed at
-`https://vizuly-sync.vizuly.workers.dev`. It is the whole backend, and it replaces the Node
-plus Express and MongoDB Atlas plan below: Workers do not sleep, there is no OS to maintain,
-and the free tier covers a handful of devices many times over.
+A Cloudflare Worker in `worker/` with a D1 database, at
+`https://vizuly-sync.vizuly.workers.dev`. It replaced the pairing-code sync, and it is the
+whole backend: Workers do not sleep, there is no OS to maintain, and the free tier covers a
+family many times over.
 
-- **Pairing, not accounts**, exactly as sketched below. `/pair` issues a six digit code that
-  lasts ten minutes and one use, `/claim` redeems it, and both devices then hold the same
-  opaque account id. No email, no password, nothing to log into.
-- **It stores one opaque blob per account and never parses it.** The client sends the raw
-  localStorage strings for profiles, favourites, ratings and corrections, so a shape change
-  in the app needs no change to the Worker.
-- **The UI is `SyncPanel.jsx`, inside the adult panel**, behind the same long press as
-  everything else there.
-- **`VITE_SYNC_URL` switches it on.** Unset, the app has no sync and no sync controls, which
-  is what a build with no Worker behind it should look like. Unlike the Deepgram key, this
-  URL is safe in the bundle: the Worker holds no key and no name, and its only secret is an
-  account id that lives in the adult's own storage.
-- **Sending happens when the tab is hidden**, which is also how corrections reach it without
-  `src/aac` having to know sync exists.
-- **Conflicts are last write wins on the whole snapshot.** Two devices edited between syncs
-  and the older push loses. Per-key merging is the upgrade, marked `ponytail:` in
-  `syncController.js`.
-
-### Things to keep in mind before the rest of that backend exists
-
-The story generator and the server-side Deepgram key are still unbuilt. Researched, not yet
-built.
-
-- **Render is not an option.** Its free tier hibernates on inactivity by design, so the first
-  request after a quiet spell waits 20 to 40 seconds. Nothing here may depend on a service
-  that sleeps. Its free tier also has no persistent disk, so the SQLite file mentioned above
-  would be wiped on every redeploy.
-- **Hosts that do not sleep**, in order of how much administration they ask for:
-  Oracle Cloud Always Free (a real always-on VM, genuinely free with no time limit, but you
-  install and maintain Node, HTTPS and the process supervisor yourself), Fly.io with
-  `min_machines_running = 1` (they manage the OS, needs a card on file and can bill past the
-  included usage), or a cheap VPS at a few euros a month.
-- **Chosen stack was Node plus Express, with MongoDB Atlas free tier** (M0 does not expire,
-  unlike Render's managed Postgres), rather than the Python and SQLite sketched above.
-  Superseded for sync by the Worker above. Reconsider it only if something genuinely needs a
-  long-running process.
-- **Pairing, not accounts.** A short one-use code issued by one device and redeemed on the
-  other, which returns an opaque device token. No email, no password: this is a child's
-  profile, and a login is a security surface with no payoff here.
+- **Adults sign in with Google. A family shares the children.** Only listed addresses and
+  their invitees can sign in.
+- **Sync is per record** (child, rating, favourites, correction, story), with revisions and
+  tombstones. First sign-in merges: what is only on the device goes up, and where both have a
+  record the account wins.
+- **Stories** are written by `gpt-oss-20b` on Groq from the words the swipes picked, with the key held
+  as a Worker secret and daily limits in `worker/src/story.js`.
+- **`VITE_SYNC_URL` and `VITE_GOOGLE_CLIENT_ID` switch it on.** CI reads both from GitHub
+  repository secrets.
 - **The backend is additive and must never be load-bearing.** Rule 3 (cache-first) and rule 5
-  (typed text never depends on the speech connection) already say the child's app works with
-  no network. A dead server must cost the favourites sync and the story generator, never the
-  pictogram strip.
-- **What syncs:** favourites, corrections and ratings. Not the word to pictogram cache, which
-  is derivable and whose whole job is to be local.
-- The first real job for it is holding the API keys server-side: the story generator's, and
-  Deepgram's, which this file already lists above as a v2 goal.
+  (typed text never depends on the speech connection) mean the child's app works with no
+  network.
+- **Not synced:** the word to pictogram cache, which is derivable and whose job is to be
+  local, and the look, theme and microphone settings, which belong to the device.
+
+Still unbuilt: proxying Deepgram through the Worker so that key leaves the bundle. Anything
+added here must not depend on a host that sleeps.
 
 ## Deployment
 
@@ -154,3 +124,9 @@ as automation reaches. These need a human:
 - axe-core WCAG 2.1 AA: 0 violations in light and dark, empty and populated, adult panel open.
 - Keyboard: adult gate reachable and operable, Escape closes, focus moves into the dialog.
 - Child protection: a short tap on the title does NOT open settings, only a long press does.
+- Family sync between separate browsers against the real Worker code run locally: merge,
+  offline then reconnect, saved stories readable offline. The story model was faked.
+- axe-core WCAG 2.1 AA: 0 violations in both looks, light and dark, on every screen.
+
+Still unverified after that work: a real Google sign-in and a real generated story, which
+need the Worker's secrets.

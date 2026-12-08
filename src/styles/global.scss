@@ -1,6 +1,15 @@
-@import "./variables";
 @import "./themes";
 @import "./aac";
+
+// Nunito, self-hosted so the app looks the same offline and on every device.
+// Latin subset, which covers Spanish and English. Licence: public/fonts/OFL.txt.
+@font-face {
+    font-family: "Nunito";
+    font-style: normal;
+    font-weight: 400 900;
+    font-display: swap;
+    src: url("/fonts/nunito-latin.woff2") format("woff2");
+}
 
 // The reset. Only what the app relied on, nothing more.
 *,
@@ -30,13 +39,32 @@ img {
     vertical-align: middle;
 }
 
+html {
+    scrollbar-color: var(--surface-border) transparent;
+}
+
 body {
     margin: 0;
     line-height: 1.5;
     -webkit-text-size-adjust: 100%;
-    // System fonts only: a rounded face where the platform has one, no download.
-    font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Segoe UI", Roboto, system-ui, sans-serif;
+    font-family: "Nunito", ui-rounded, system-ui, sans-serif;
     background-color: var(--bg-color);
     color: var(--text-color);
-    transition: background 0.3s, color 0.3s;
+    transition: background-color 0.3s, color 0.3s;
+}
+
+::selection {
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+input,
+textarea {
+    caret-color: var(--accent-strong);
+    accent-color: var(--accent-strong);
+}
+
+::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
 }

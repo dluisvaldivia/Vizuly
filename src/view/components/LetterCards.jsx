@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { listDecks, cardWords, cardLetter, orderByScore, useWordCards } from '../../aac/useAac.ts';
+import { listDecks, cardWords, cardLetter, orderByScore, pictogramImageUrl, useWordCards } from '../../aac/useAac.ts';
+import { startQueue, advance, goBack } from '../util/cardQueue.js';
 import LetterCard from './LetterCard.jsx';
+import RatingIcon from './RatingIcon.jsx';
 import FavoriteStar from './FavoriteStar.jsx';
 
 /**
@@ -18,9 +20,9 @@ const DEFAULT_SYLLABLES = { es: { 3: 2, 6: 3, 9: 4 }, en: { 3: 1, 6: 2, 9: 3 } }
  * mode opens. Then one big card at a time: a tap turns it over silently, and
  * only once it is turned does a button appear beside it to say the word.
  *
- * No score, no end, no wrong answer: the arrows wrap around, and the only state
- * is which card is showing and which way up it is. A swipe rates the card and
- * moves on; the rating only decides how soon the word comes round again.
+ * No score, no end, no wrong answer: the deck goes round for as long as anyone
+ * likes. A swipe, or one of the two buttons under the card, rates it and moves
+ * on; "again" brings that word back a few cards later.
  *
  * `age` is the active child's band and `scores` their ratings so far.
  */
@@ -41,11 +43,12 @@ export default function LetterCards({
   const [deckId, setDeckId] = useState(null);
   const [syllables, setSyllables] = useState(DEFAULT_SYLLABLES[lang][age]);
   const [position, setPosition] = useState(undefined);
-  const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  /** What the last swipe meant, for the live region. Cleared on the next card. */
+  /** What the last rating meant, for the live region. Cleared on the next card. */
   const [lastAction, setLastAction] = useState('');
+  /** The card just rated, flying off over the new one. The visible proof. */
+  const [leaving, setLeaving] = useState(null);
 
   const deck = decks.find((d) => d.id === deckId) ?? null;
   // The words this child is old enough for. Everything below filters this,
@@ -58,7 +61,6 @@ export default function LetterCards({
       back: 'Letras',
       backName: 'Volver a elegir letra',
       prev: 'Carta anterior',
-      next: 'Carta siguiente',
       say: 'Decir',
       all: 'Todas',
       syllableGroup: 'Sílabas',
@@ -77,7 +79,6 @@ export default function LetterCards({
       back: 'Letters',
       backName: 'Back to choosing a letter',
       prev: 'Previous card',
-      next: 'Next card',
       say: 'Say',
       all: 'All',
       syllableGroup: 'Syllables',
@@ -103,8 +104,8 @@ export default function LetterCards({
   const hasPositions = new Set(forAge.map((w) => w.position).filter(Boolean)).size > 1;
 
   // The ratings are read through a ref on purpose: the order is drawn once when
-  // the deck or a filter changes and then stays put, so a swipe never reshuffles
-  // the cards under the child and the arrows stay predictable.
+  // the deck or a filter changes, so a swipe never reshuffles the whole deck
+  // under the child. Only the rated card moves, in the queue below.
   const scoresRef = useRef(scores);
   scoresRef.current = scores;
   const entries = useMemo(
@@ -120,11 +121,14 @@ export default function LetterCards({
     revision,
   );
 
-  const safeIndex = entries.length > 0 ? index % entries.length : 0;
-  const entry = entries[safeIndex] ?? null;
+  // The queue belongs to one draw of the deck. A new draw starts a new one.
+  const [stored, setStored] = useState(() => startQueue(entries));
+  const queue = stored.source === entries ? stored : startQueue(entries);
+  const entry = queue.list[0] ?? null;
+  const drawn = entry ? entries.indexOf(entry) : -1;
   // Only trust a resolved card that belongs to this word: while a new filter
   // resolves, the previous list is still in state for a moment.
-  const card = entry && cards[safeIndex]?.token.raw === entry.word ? cards[safeIndex] : null;
+  const card = entry && cards[drawn]?.token.raw === entry.word ? cards[drawn] : null;
 
   // The current card is what the voice prepares, so its recording starts when
   // the card appears rather than when the button is pressed.
@@ -147,29 +151,38 @@ export default function LetterCards({
     setDeckId(id);
     setSyllables(counts.has(preferred) ? preferred : undefined);
     setPosition(undefined);
-    setIndex(0);
+    setStored(startQueue([]));
     setFlipped(false);
+    setLeaving(null);
   }
 
-  function go(step) {
-    if (entries.length === 0) return;
-    setIndex((safeIndex + step + entries.length) % entries.length);
+  function back() {
+    setStored(goBack(queue));
     setFlipped(false);
     setLastAction('');
+    setLeaving(null);
   }
 
-  /** A swipe: record it for this child, say what it meant, move on. */
-  function rate(delta) {
+  /** A rating: record it for this child, show what it meant, move on. */
+  function rate(delta, from = 0) {
     if (!entry) return;
     onRate(entry.word, delta);
-    go(1);
+    setLeaving((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      delta,
+      from,
+      word: entry.word,
+      pictogramId: card?.pictogramId ?? null,
+    }));
+    setStored(advance(queue, delta));
+    setFlipped(false);
     setLastAction(delta > 0 ? labels.known : labels.again);
   }
 
   function filter(setter, value) {
     setter(value);
-    setIndex(0);
     setFlipped(false);
+    setLeaving(null);
   }
 
   function say() {
@@ -256,16 +269,36 @@ export default function LetterCards({
                 The matching left spacer centres it on wide screens and is
                 dropped on a phone, where the card needs the room. */}
             <span className="letter-cards__side letter-cards__side--balance" aria-hidden="true" />
-            <LetterCard
-              card={card}
-              entry={entry}
-              letter={letter}
-              flipped={flipped}
-              onFlip={() => setFlipped((f) => !f)}
-              onFix={onFix}
-              onSwipe={rate}
-              lang={lang}
-            />
+            <span className="letter-cards__slot">
+              <LetterCard
+                card={card}
+                entry={entry}
+                letter={letter}
+                flipped={flipped}
+                onFlip={() => setFlipped((f) => !f)}
+                onFix={onFix}
+                onSwipe={rate}
+                lang={lang}
+              />
+              {leaving ? (
+                <span
+                  key={leaving.id}
+                  className={`letter-cards__leaving letter-cards__leaving--${leaving.delta > 0 ? 'known' : 'again'}`}
+                  style={{ '--from': `${leaving.from}px` }}
+                  aria-hidden="true"
+                  onAnimationEnd={() => setLeaving(null)}
+                >
+                  {leaving.pictogramId === null ? (
+                    <span className="letter-cards__leaving-word">{leaving.word}</span>
+                  ) : (
+                    <img src={pictogramImageUrl(leaving.pictogramId, 500)} alt="" draggable="false" />
+                  )}
+                  <span className="letter-cards__leaving-mark">
+                    <RatingIcon known={leaving.delta > 0} size="3.5rem" />
+                  </span>
+                </span>
+              ) : null}
+            </span>
             <span className="letter-cards__side">
               {/* Saves the card's word, from either face: the word is the same
                   whichever way up the card is. */}
@@ -298,20 +331,44 @@ export default function LetterCards({
             {[lastAction, flipped ? [letter, entry.word].filter(Boolean).join(', ') : ''].filter(Boolean).join('. ')}
           </p>
 
+          {/* The same two answers as the swipe, in plain sight. "Again" is on
+              the left and "got it" on the right, matching the swipe. */}
+          <div className="letter-cards__rating">
+            <button
+              type="button"
+              className="letter-cards__rate"
+              onClick={() => rate(-1)}
+              aria-label={`${labels.again}: ${entry.word}`}
+            >
+              <RatingIcon />
+              <span>{labels.again}</span>
+            </button>
+            <button
+              type="button"
+              className="letter-cards__rate"
+              onClick={() => rate(1)}
+              aria-label={`${labels.known}: ${entry.word}`}
+            >
+              <RatingIcon known />
+              <span>{labels.known}</span>
+            </button>
+          </div>
+
           <div className="letter-cards__nav">
-            <button type="button" className="letter-cards__arrow" onClick={() => go(-1)} aria-label={labels.prev}>
-              <svg viewBox="0 0 24 24" width="2.5rem" height="2.5rem" aria-hidden="true" focusable="false">
+            <button
+              type="button"
+              className="letter-cards__arrow"
+              onClick={back}
+              disabled={queue.history.length === 0}
+              aria-label={labels.prev}
+            >
+              <svg viewBox="0 0 24 24" width="1.5rem" height="1.5rem" aria-hidden="true" focusable="false">
                 <path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
             <span className="letter-cards__count">
-              {safeIndex + 1} {labels.of} {entries.length}
+              {drawn + 1} {labels.of} {entries.length}
             </span>
-            <button type="button" className="letter-cards__arrow" onClick={() => go(1)} aria-label={labels.next}>
-              <svg viewBox="0 0 24 24" width="2.5rem" height="2.5rem" aria-hidden="true" focusable="false">
-                <path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
           </div>
         </>
       ) : (

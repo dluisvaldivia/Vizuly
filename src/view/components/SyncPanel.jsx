@@ -1,66 +1,118 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
-  createPairCode,
-  forgetAccount,
-  getAccount,
-  applySnapshot,
-  redeemPairCode,
+  GOOGLE_CLIENT_ID,
+  deleteFamilyData,
+  getFamily,
+  getSession,
+  inviteAdult,
+  removeAdult,
+  signIn,
+  signOut,
   syncAvailable,
 } from '../../controllers/syncController.js';
 
+const GOOGLE_SCRIPT = 'https://accounts.google.com/gsi/client';
+
+/** Google's sign-in script, loaded only when an adult opens this section. */
+function loadGoogle() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = GOOGLE_SCRIPT;
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('offline'));
+    };
+    document.head.appendChild(script);
+  });
+}
+
 /**
- * Pairing two devices, inside the adult panel.
+ * The family account, inside the adult panel.
  *
- * No accounts and no login: one device shows a six digit code, the other types
- * it, and both keep the same profiles, favourites, ratings and corrections. A
- * child's profile is not worth a password (ROADMAP, "pairing, not accounts").
+ * Each adult signs in with Google. Adults in one family see the same children,
+ * ratings, favourites, corrections and stories on any device.
  *
- * Renders nothing when VITE_SYNC_URL is unset, so a build with no Worker behind
+ * Renders nothing when sync is not configured, so a build with no Worker behind
  * it shows no dead controls.
  */
-export default function SyncPanel({ lang }) {
-  const [account, setAccount] = useState(getAccount);
-  const [code, setCode] = useState('');
-  const [typed, setTyped] = useState('');
+export default function SyncPanel({ lang, session, onSessionChange }) {
+  const [family, setFamily] = useState(null);
+  const [email, setEmail] = useState('');
   const [status, setStatus] = useState('');
+  const button = useRef(null);
+  const t = LABELS[lang] ?? LABELS.es;
+  const message = useCallback((error) => t.errors[error.message] ?? t.errors.other, [t]);
+
+  const signedIn = Boolean(session);
+
+  useEffect(() => {
+    if (!syncAvailable() || signedIn) return undefined;
+    let current = true;
+    loadGoogle()
+      .then(() => {
+        if (!current || !button.current) return;
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: ({ credential }) => {
+            setStatus(t.working);
+            signIn(credential)
+              .then(() => {
+                setStatus('');
+                onSessionChange();
+              })
+              .catch((error) => setStatus(message(error)));
+          },
+        });
+        window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large', locale: lang });
+      })
+      .catch((error) => current && setStatus(message(error)));
+    return () => {
+      current = false;
+    };
+  }, [signedIn, lang, t, message, onSessionChange]);
+
+  useEffect(() => {
+    if (!signedIn) {
+      setFamily(null);
+      return undefined;
+    }
+    let current = true;
+    getFamily()
+      .then((result) => current && setFamily(result))
+      .catch((error) => {
+        if (!current) return;
+        setStatus(message(error));
+        if (!getSession()) onSessionChange();
+      });
+    return () => {
+      current = false;
+    };
+  }, [signedIn, message, onSessionChange]);
 
   if (!syncAvailable()) return null;
 
-  const t = LABELS[lang] ?? LABELS.es;
-
-  async function showCode() {
+  /** Run a family change and show the family as it is afterwards. */
+  function change(action) {
     setStatus(t.working);
-    try {
-      const fresh = await createPairCode();
-      setCode(fresh);
-      setAccount(getAccount());
-      setStatus('');
-    } catch {
-      setStatus(t.failed);
-    }
+    action
+      .then((result) => {
+        if (result?.members) setFamily(result);
+        setStatus('');
+      })
+      .catch((error) => setStatus(message(error)))
+      .finally(() => {
+        if (!getSession()) onSessionChange();
+      });
   }
 
-  async function join(event) {
+  function submit(event) {
     event.preventDefault();
-    setStatus(t.working);
-    const remote = await redeemPairCode(typed).catch(() => null);
-    if (!remote) {
-      forgetAccount();
-      setStatus(t.badCode);
-      return;
-    }
-    applySnapshot(remote);
-    // Every controller reads storage once on init, so a reload is how the
-    // pulled profiles, favourites and corrections actually appear.
-    window.location.reload();
-  }
-
-  function stop() {
-    forgetAccount();
-    setAccount(null);
-    setCode('');
-    setStatus(t.stopped);
+    change(inviteAdult(email));
+    setEmail('');
   }
 
   return (
@@ -68,41 +120,67 @@ export default function SyncPanel({ lang }) {
       <legend>{t.title}</legend>
       <p className="adult-panel__help">{t.help}</p>
 
-      <p className="adult-panel__help">{account ? t.on : t.off}</p>
+      {!signedIn ? (
+        <div ref={button} className="adult-panel__google" />
+      ) : (
+        <>
+          <p className="adult-panel__help">{`${t.signedInAs} ${session.email}`}</p>
 
-      <button type="button" onClick={showCode}>
-        {t.showCode}
-      </button>
-      {/* Announced, because the code appears after a request rather than a tap. */}
-      <p className="adult-panel__help" aria-live="polite">
-        {code ? `${t.codeIs} ${code} ${t.codeExpires}` : ''}
-      </p>
+          {family ? (
+            <ul className="adult-panel__corrections">
+              {[
+                ...family.members.map((m) => ({ email: m.email, note: m.name })),
+                ...family.invites.map((invited) => ({ email: invited, note: t.pending })),
+              ].map((adult) => (
+                <li key={adult.email} className="adult-panel__correction adult-panel__correction--plain">
+                  <span className="adult-panel__correction-word">{adult.email}</span>
+                  <span className="adult-panel__correction-kind">{adult.note}</span>
+                  {family.admin && adult.email !== session.email ? (
+                    <button
+                      type="button"
+                      onClick={() => change(removeAdult(adult.email))}
+                      aria-label={`${t.remove}: ${adult.email}`}
+                    >
+                      {t.remove}
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
-      <form onSubmit={join}>
-        <label className="adult-panel__slider-label" htmlFor="sync-code">
-          {t.joinLabel}
-        </label>
-        <input
-          id="sync-code"
-          type="text"
-          className="adult-panel__text"
-          inputMode="numeric"
-          autoComplete="off"
-          pattern="[0-9]{6}"
-          maxLength={6}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value.replace(/\D/gu, ''))}
-        />
-        <button type="submit" disabled={typed.length !== 6}>
-          {t.join}
-        </button>
-      </form>
+          {family?.admin ? (
+            <form onSubmit={submit}>
+              <label className="adult-panel__slider-label" htmlFor="invite-email">
+                {t.inviteLabel}
+              </label>
+              <input
+                id="invite-email"
+                type="email"
+                className="adult-panel__text"
+                autoComplete="off"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              <button type="submit" disabled={!email.trim()}>
+                {t.invite}
+              </button>
+            </form>
+          ) : null}
 
-      {account ? (
-        <button type="button" onClick={stop}>
-          {t.stop}
-        </button>
-      ) : null}
+          <div className="adult-panel__row">
+            <button type="button" onClick={() => change(signOut())}>
+              {t.signOut}
+            </button>
+            {family?.admin ? (
+              <button type="button" onClick={() => window.confirm(t.confirmDelete) && change(deleteFamilyData())}>
+                {t.deleteData}
+              </button>
+            ) : null}
+          </div>
+        </>
+      )}
 
       <p className="adult-panel__help" aria-live="polite">
         {status}
@@ -113,35 +191,47 @@ export default function SyncPanel({ lang }) {
 
 const LABELS = {
   es: {
-    title: 'Compartir entre dispositivos',
-    help: 'Los niños, los favoritos, las valoraciones y las correcciones se guardan también fuera de este dispositivo, para tenerlos en el móvil y en la tablet. Los pictogramas guardados no se comparten: se vuelven a buscar solos.',
-    on: 'Activado en este dispositivo.',
-    off: 'Solo en este dispositivo.',
-    showCode: 'Mostrar código para otro dispositivo',
-    codeIs: 'Código:',
-    codeExpires: '(vale 10 minutos, un solo uso)',
-    joinLabel: 'Tengo un código de otro dispositivo',
-    join: 'Unir este dispositivo',
-    stop: 'Dejar de compartir en este dispositivo',
-    stopped: 'Ya no se comparte. Lo guardado aquí se queda aquí.',
+    title: 'Cuenta familiar',
+    help: 'Inicia sesión para tener los niños, las valoraciones, los favoritos, las correcciones y los cuentos en cualquier dispositivo. Sin sesión todo funciona igual, solo en este.',
+    signedInAs: 'Sesión iniciada:',
+    pending: 'Invitación pendiente',
+    inviteLabel: 'Invitar a otro adulto (su correo de Google)',
+    invite: 'Invitar',
+    remove: 'Quitar',
+    signOut: 'Cerrar sesión',
+    deleteData: 'Borrar los datos de la familia',
+    confirmDelete:
+      'Se borran los datos guardados en el servidor para toda la familia. Lo que hay en cada dispositivo se conserva. ¿Seguir?',
     working: 'Un momento...',
-    failed: 'No se pudo conectar. Todo sigue funcionando en este dispositivo.',
-    badCode: 'Ese código no vale o ya caducó.',
+    errors: {
+      not_invited: 'Ese correo no está invitado.',
+      offline: 'No hay conexión. Todo sigue funcionando en este dispositivo.',
+      signed_out: 'La sesión ha caducado. Vuelve a entrar.',
+      bad_email: 'Ese correo no parece correcto.',
+      sign_in_not_configured: 'El servidor todavía no está configurado.',
+      other: 'No se pudo. Todo sigue funcionando en este dispositivo.',
+    },
   },
   en: {
-    title: 'Share between devices',
-    help: 'Children, favourites, ratings and corrections are kept off this device too, so the phone and the tablet show the same thing. Saved pictograms are not shared: they are looked up again on their own.',
-    on: 'On for this device.',
-    off: 'This device only.',
-    showCode: 'Show a code for another device',
-    codeIs: 'Code:',
-    codeExpires: '(good for 10 minutes, one use)',
-    joinLabel: 'I have a code from another device',
-    join: 'Join this device',
-    stop: 'Stop sharing on this device',
-    stopped: 'No longer shared. What is saved here stays here.',
+    title: 'Family account',
+    help: 'Sign in to have the children, ratings, favourites, corrections and stories on any device. Signed out, everything works the same, on this one only.',
+    signedInAs: 'Signed in:',
+    pending: 'Invitation pending',
+    inviteLabel: 'Invite another adult (their Google address)',
+    invite: 'Invite',
+    remove: 'Remove',
+    signOut: 'Sign out',
+    deleteData: "Delete the family's data",
+    confirmDelete:
+      'This deletes what is stored on the server for the whole family. Each device keeps its own copy. Continue?',
     working: 'One moment...',
-    failed: 'Could not connect. Everything still works on this device.',
-    badCode: 'That code is wrong or has expired.',
+    errors: {
+      not_invited: 'That address has not been invited.',
+      offline: 'No connection. Everything still works on this device.',
+      signed_out: 'The session has expired. Sign in again.',
+      bad_email: 'That does not look like an email address.',
+      sign_in_not_configured: 'The server is not set up yet.',
+      other: 'That did not work. Everything still works on this device.',
+    },
   },
 };

@@ -1,9 +1,24 @@
 name = "vizuly-sync"
 main = "src/index.js"
 compatibility_date = "2026-09-01"
+# One public address only: preview URLs would reach the same database.
+preview_urls = false
 
-# Created already; this is the live namespace. Recreate with:
-#   npx wrangler kv namespace create SYNC
-[[kv_namespaces]]
-binding = "SYNC"
-id = "dcdc8380ce5642429e2075b70187d11e"
+# The web origins allowed to call this Worker.
+[vars]
+ALLOWED_ORIGINS = "https://dluisvaldivia.github.io,http://localhost:5173,http://localhost:5174"
+
+# Family data. The schema is in schema.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "vizuly"
+database_id = "70f92d3d-20d8-44d7-a300-0baabb23955a"
+
+# Errors from the story model are only visible in the logs.
+[observability]
+enabled = true
+
+# Secrets are never written here. Set each one once:
+#   npx wrangler secret put GOOGLE_CLIENT_ID
+#   npx wrangler secret put ALLOWED_EMAILS
+#   npx wrangler secret put GROQ_API_KEY

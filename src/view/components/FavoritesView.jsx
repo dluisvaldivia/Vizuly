@@ -1,3 +1,4 @@
+import EmptyFrames from './EmptyFrames.jsx';
 import { pictogramImageUrl } from '../../aac/useAac.ts';
 
 /**
@@ -51,11 +52,7 @@ export default function FavoritesView({ favorites, rows, lang, onPick }) {
         {/* The same three empty frames the strip uses: the picture is for the
             child, the sentence under it for the adult. */}
         <div className="favorites__empty">
-          <svg className="favorites__empty-art" viewBox="0 0 96 32" aria-hidden="true" focusable="false">
-            <rect x="2" y="2" width="28" height="28" rx="6" fill="none" stroke="currentColor" strokeWidth="2.5" />
-            <rect x="34" y="2" width="28" height="28" rx="6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray="4 4" />
-            <rect x="66" y="2" width="28" height="28" rx="6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray="4 4" />
-          </svg>
+          <EmptyFrames />
           <p>{labels.empty}</p>
           <p className="favorites__hint">{labels.emptyHint}</p>
         </div>

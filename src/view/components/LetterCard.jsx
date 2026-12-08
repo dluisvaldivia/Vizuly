@@ -2,9 +2,11 @@ import { useCallback, useRef, useState } from 'react';
 
 import { pictogramImageUrl } from '../../aac/useAac.ts';
 import { useLongPress } from '../hooks/useLongPress.js';
+import { SWIPE_SHARE, swipeDirection } from '../util/swipe.js';
+import RatingIcon from './RatingIcon.jsx';
 
-/** How far, as a share of the card's width, a drag has to go to count. */
-const SWIPE_SHARE = 0.35;
+/** How strongly the two hints show while nobody is touching the card. */
+const HINT_AT_REST = 0.45;
 
 /**
  * One letter card: pictogram on the front, letter over word on the back.
@@ -14,10 +16,11 @@ const SWIPE_SHARE = 0.35;
  * fixed the same way as anywhere else.
  *
  * A swipe rates it: right means "I know this one", left means "again". Either
- * one moves on to the next card. The card follows the finger and shows a
- * neutral hint on the side it is heading for, never a cross and never red:
- * there is no wrong answer here, only a word that comes round sooner. The
- * arrow keys do the same for a keyboard, since a swipe is a path gesture.
+ * one moves on to the next card. Both hints sit faintly on the edges so the
+ * card is visibly swipeable, and the one on the side it is heading for grows
+ * strong. Never a cross and never red: there is no wrong answer here, only a
+ * word that comes round sooner. The arrow keys do the same for a keyboard,
+ * since a swipe is a path gesture.
  *
  * Both faces stay in the DOM so the turn can animate; the one facing away is
  * hidden from assistive technology.
@@ -49,12 +52,17 @@ export default function LetterCard({ card, entry, letter, flipped, onFlip, onFix
   // because nothing renders from them.
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const startX = useRef(0);
+  const start = useRef({ x: 0, y: 0, at: 0 });
   const width = useRef(1);
+  // After a swipe the next word must appear in the middle at once. Springing
+  // back would look like the same card returning, which is what made a swipe
+  // read as nothing having happened.
+  const [snap, setSnap] = useState(false);
 
   const onPointerDown = (event) => {
     longPress.onPointerDown(event);
-    startX.current = event.clientX;
+    setSnap(false);
+    start.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
     width.current = event.currentTarget.offsetWidth || 1;
     // Capture, so the drag keeps reporting even once the finger leaves the card.
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -62,13 +70,31 @@ export default function LetterCard({ card, entry, letter, flipped, onFlip, onFix
   };
   const onPointerMove = (event) => {
     longPress.onPointerMove(event);
-    if (dragging) setDx(event.clientX - startX.current);
+    if (dragging) setDx(event.clientX - start.current.x);
   };
-  const settle = (event) => {
+  const release = (event) => {
     longPress.onPointerUp(event);
     if (!dragging) return;
     setDragging(false);
-    if (Math.abs(dx) > SWIPE_SHARE * width.current) onSwipe(dx > 0 ? 1 : -1);
+    // Read from the release event, not from dx: a quick flick can end before
+    // the last move has rendered.
+    const moved = event.clientX - start.current.x;
+    const direction = swipeDirection({
+      dx: moved,
+      dy: event.clientY - start.current.y,
+      width: width.current,
+      ms: event.timeStamp - start.current.at,
+    });
+    if (direction !== 0) {
+      setSnap(true);
+      onSwipe(direction, moved);
+    }
+    setDx(0);
+  };
+  // The browser took the gesture over, usually to scroll. Never a rating.
+  const cancel = (event) => {
+    longPress.onPointerCancel(event);
+    setDragging(false);
     setDx(0);
   };
   const onKeyDown = (event) => {
@@ -87,11 +113,11 @@ export default function LetterCard({ card, entry, letter, flipped, onFlip, onFix
   return (
     <button
       type="button"
-      className={`letter-card${flipped ? ' is-flipped' : ''}${dragging ? ' is-dragging' : ''}`}
+      className={`letter-card${flipped ? ' is-flipped' : ''}${dragging || snap ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={settle}
-      onPointerCancel={settle}
+      onPointerUp={release}
+      onPointerCancel={cancel}
       onClick={longPress.onClick}
       onKeyDown={onKeyDown}
       style={{ transform: `translateX(${dx}px) rotate(${dx / 20}deg)` }}
@@ -99,7 +125,9 @@ export default function LetterCard({ card, entry, letter, flipped, onFlip, onFix
       aria-haspopup="dialog"
       aria-label={`${labels.card}: ${word}. ${labels.turn} ${labels.swipe} ${labels.fix}`}
     >
-      <span className="letter-card__inner">
+      {/* Keyed on the word, so a new card starts face up with no turn-back
+          animation that would flash its answer. */}
+      <span className="letter-card__inner" key={word}>
         <span className="letter-card__face letter-card__face--front" aria-hidden={flipped}>
           {!card ? (
             <span className="letter-card__loading" />
@@ -124,25 +152,19 @@ export default function LetterCard({ card, entry, letter, flipped, onFlip, onFix
         </span>
       </span>
 
-      {/* The swipe hints. Only the side the card is heading for fades in. */}
       <span
-        className="letter-card__hint letter-card__hint--known"
+        className={`letter-card__hint letter-card__hint--known${dx > 0 ? ' is-leading' : ''}`}
         aria-hidden="true"
-        style={{ opacity: dx > 0 ? progress : 0 }}
+        style={{ opacity: dx === 0 ? HINT_AT_REST : dx > 0 ? Math.max(HINT_AT_REST, progress) : 0 }}
       >
-        <svg viewBox="0 0 24 24" width="2.5rem" height="2.5rem" focusable="false">
-          <path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <RatingIcon known size="1.75rem" />
       </span>
       <span
-        className="letter-card__hint letter-card__hint--again"
+        className={`letter-card__hint letter-card__hint--again${dx < 0 ? ' is-leading' : ''}`}
         aria-hidden="true"
-        style={{ opacity: dx < 0 ? progress : 0 }}
+        style={{ opacity: dx === 0 ? HINT_AT_REST : dx < 0 ? Math.max(HINT_AT_REST, progress) : 0 }}
       >
-        <svg viewBox="0 0 24 24" width="2.5rem" height="2.5rem" focusable="false">
-          <path d="M20 12a8 8 0 1 1-2.3-5.6" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-          <path d="M20 4v5h-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <RatingIcon size="1.75rem" />
       </span>
     </button>
   );

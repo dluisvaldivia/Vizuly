@@ -11,6 +11,10 @@ dist-ssr
 .env.local
 .env.*.local
 
+# Local secrets and state for the Worker.
+worker/.dev.vars
+worker/.wrangler/
+
 # Machine-specific Claude Code permission grants. The shared config belongs in
 # .claude/settings.json instead.
 .claude/settings.local.json

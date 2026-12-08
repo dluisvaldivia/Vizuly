@@ -34,6 +34,19 @@ Every rule below follows from those two facts.
 - **Fully responsive.** Phone and tablet browsers are the real target. This is not React
   Native.
 
+## Rating cards and making stories
+
+- A letter card is rated by swiping or by two visible buttons, "again" and "got it". Neutral
+  colours and shapes: no red, no cross, nothing that reads as wrong.
+- Making or deleting a story takes a long press. Making one costs money, and a child tapping
+  around must not be able to spend it.
+
+## Looks
+
+The adult picks warm or calm, and light or dark. `DESIGN.md` has the tokens. Each header
+section has its own colour so a child who does not read can find it, always together with
+its icon, caption and a ring when open. Pictograms sit on white in all four.
+
 ## Styling
 
 Plain hand-written SCSS with BEM class names in `src/styles/_aac.scss`, colour tokens in

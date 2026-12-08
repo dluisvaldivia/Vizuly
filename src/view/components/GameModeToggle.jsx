@@ -20,7 +20,7 @@ export default function GameModeToggle({ active, onToggle, lang }) {
   return (
     <button
       type="button"
-      className={`game-mode-toggle${active ? ' is-active' : ''}`}
+      className={`game-mode-toggle game-mode-toggle--game${active ? ' is-active' : ''}`}
       onClick={onToggle}
       aria-pressed={active}
       aria-label={active ? labels.off : labels.on}

@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default [
-  { ignores: ['dist'] },
+  { ignores: ['dist', '.claude', 'worker/.wrangler'] },
 
   // The AAC engine and speech layer are TypeScript. They hold the logic that can
   // silently produce a wrong pictogram, so they get real TS-aware linting rather
@@ -55,5 +55,11 @@ export default [
         { allowConstantExport: true },
       ],
     },
+  },
+
+  // The Worker's tests run under Node.
+  {
+    files: ['worker/**/*.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.serviceworker } },
   },
 ]

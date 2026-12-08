@@ -24,12 +24,19 @@ function isChild(c) {
   );
 }
 
+/** The wanted child if it exists, otherwise the first one, otherwise none. */
+function pickActive(children, wanted) {
+  return children.some((c) => c.id === wanted) ? wanted : (children[0]?.id ?? null);
+}
+
 export function getInitialChildren() {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    if (!parsed || !Array.isArray(parsed.children) || !parsed.children.every(isChild)) return DEFAULT;
-    const active = parsed.children.some((c) => c.id === parsed.active) ? parsed.active : null;
-    return { active, children: parsed.children };
+    if (!parsed || !Array.isArray(parsed.children)) return DEFAULT;
+    // One bad entry drops that entry, never the whole list: an emptied list is
+    // written straight back and would strand every child's ratings.
+    const children = parsed.children.filter(isChild);
+    return { active: pickActive(children, parsed.active), children };
   } catch {
     return DEFAULT;
   }
@@ -50,4 +57,39 @@ export function newChildId() {
 /** The active child, or null when none is chosen. */
 export function activeChild(state) {
   return state.children.find((c) => c.id === state.active) ?? null;
+}
+
+/** A new state with this child's name or age band changed. The id never changes. */
+export function editChild(state, id, patch) {
+  return {
+    ...state,
+    children: state.children.map((c) => (c.id === id ? { ...c, ...patch, id } : c)),
+  };
+}
+
+/** A new state without this child. Another child becomes active if one is left. */
+export function removeChild(state, id) {
+  const children = state.children.filter((c) => c.id !== id);
+  return { active: pickActive(children, state.active), children };
+}
+
+/**
+ * Move what was saved before any child existed onto a child.
+ *
+ * Ratings, favourites and stories are keyed by child id, and with no profile
+ * that id is 'default'. Without this, adding the first child, or receiving one
+ * from the family account, hides everything saved up to that moment. Where the
+ * child already has something of its own, that wins and the rest is added.
+ */
+export function adoptDefault(store, childId) {
+  if (!store.default) return store;
+  const { default: orphan, ...rest } = store;
+  const own = rest[childId];
+  if (!own) return { ...rest, [childId]: orphan };
+  // Favourites are lists of { text, lang }. Ratings and stories are objects.
+  const same = (a, b) => a.lang === b.lang && a.text.toLowerCase() === b.text.toLowerCase();
+  const merged = Array.isArray(own)
+    ? [...own, ...orphan.filter((added) => !own.some((kept) => same(kept, added)))]
+    : { ...orphan, ...own };
+  return { ...rest, [childId]: merged };
 }

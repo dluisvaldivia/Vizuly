@@ -18,6 +18,7 @@ resolve.ts      word -> pictogram id, cache-first
 overrides/      hand-curated word -> id maps per language. Ships empty
 letterDecks.ts  letter card decks, one JSON per letter or sound
 useWordCards.ts card words -> pictograms, re-exported through useAac.ts
+storyWords.ts   ratings -> the words a story practises, and finding them in its text
 useAac.ts       the ONLY module the UI imports
 ```
 
@@ -131,9 +132,8 @@ Two invariants:
   unhearable when they say "no".
 
 `exportCorrections()` renders all three kinds, both languages, as JSON for the adult panel.
-localStorage is unreadable from outside that browser, so this text is the only way a
-correction reaches the repo or another device. Its `pins` sections are
-`overrides.{lang}.json` shaped and paste straight in. In v2 this store syncs to SQLite.
+Corrections reach other devices through family sync, and this text is how one reaches the
+repo. Its `pins` sections are `overrides.{lang}.json` shaped and paste straight in.
 
 Known trap: `bestsearch/papá` returns a potato, because accent-insensitivity collides "papá"
 with "papa". Verified fix, ready to paste into the Spanish overrides file:

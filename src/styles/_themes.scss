@@ -1,117 +1,226 @@
+// Two looks, each in light and dark.
+//
+// data-look="warm|calm" and data-theme="light|dark" sit on <html>. Warm light is
+// the default, so it needs no attribute. Every block defines every colour, so a
+// token can never leak from one look into another.
+//
+// Each header section has its own colour (--game, --letters, --favorites,
+// --stories), so a child who does not read can learn "the green one is letters".
+// Colour is never the only cue: icon, caption and a ring carry it too.
+//
+// Text pairs here are at least 4.5:1 and control edges at least 3:1.
+
+// Warm and playful: cream, sunny coral, teal.
 :root {
-    --bg-color: #{$light-bg};
-    --text-color: #{$light-text};
-
-    // Pictograms are drawn for a white ground. Keep it white in both themes so
-    // the symbol the child learns never changes appearance.
+    color-scheme: light;
+    // Pictograms are drawn for a white ground. Keep it white in every look and
+    // theme so the symbol the child learns never changes appearance.
     --picto-bg: #ffffff;
-    // The back of a letter card is paper, like its front, in both themes.
+    // Anything printed on that white: the back of a letter card, a miss mark.
     --card-text: #1a1a1a;
-    --card-border: #595959;
-    --picto-placeholder-border: #6b6b6b;
-    --picto-placeholder-text: #595959;
-    --input-border: #595959;
-    --focus-ring: #0b5fff;
-
-    // Muted text as a real colour, not opacity. Opacity composites against the
-    // background and silently drops contrast below 4.5:1, which axe flagged.
-    // #595959 on #ffffff is 7.0:1.
-    --text-muted: #595959;
-    --link-color: #0b52cc;
-
-    // Mic state colours. Each pairs with a text label, never colour alone.
-    --mic-bg: #f2f2f2;
-    --mic-border: #595959;
-    --mic-idle: #6b6b6b;
+    --on-picto-muted: #595959;
+    --picto-loading: #f0f0f0;
+    --bg-color: #fff3e2;
+    --text-color: #38210f;
+    --text-muted: #6b4e39;
+    --link-color: #9a3a06;
+    --focus-ring: #1d4ed8;
+    --surface: #fffaf3;
+    --surface-border: #e9cdaa;
+    --input-border: #8a6a50;
+    --accent: #ff7d47;
+    --accent-text: #2a1003;
+    --accent-strong: #a83c0a;
+    --accent-soft: #ffdfca;
+    --game: #6a3bbf;
+    --game-soft: #ebe0ff;
+    --letters: #0b6b63;
+    --letters-soft: #cbede6;
+    --favorites: #825200;
+    --favorites-soft: #ffe59c;
+    --stories: #a81f58;
+    --stories-soft: #ffdcea;
+    --turn-toggle-bg: #fffaf3;
+    --turn-toggle-border: #8a6a50;
+    --turn-toggle-active-bg: #cbede6;
+    --turn-toggle-active-border: #0b6b63;
+    --mic-bg: #fbe8d1;
+    --mic-border: #7a5a42;
+    --mic-idle: #7a6556;
     --mic-connecting: #8a5a00;
-    --mic-live: #1a7f37;
+    --mic-live: #167a38;
     --mic-error: #b3261e;
-
-    // The level meter's colour scale, quietest to loudest. Blended into a
-    // gradient, so these are read as a ramp rather than five separate states.
-    // Never the only cue: the marked line says where "loud enough" is by
-    // position, which is what carries it without colour.
-    --meter-quiet: #767676;
+    --meter-quiet: #8a766a;
     --meter-low: #c62828;
-    --meter-mid: #e0a200;
-    --meter-good: #1a7f37;
-    --meter-great: #0b5fff;
-
-    // Game mode. Same green family as --mic-live: this app's established
-    // "positive" colour. Always paired with a shape or motion cue elsewhere,
-    // never colour alone.
-    --turn-toggle-bg: #f2f2f2;
-    --turn-toggle-border: #595959;
-    --turn-toggle-active-bg: #d9f2e3;
-    --turn-toggle-active-border: #1a7f37;
-    --echo-ring: rgba(26, 127, 55, 0.55);
-    // The ring shown while the app is saying a word. Its own colour, not the
-    // echo ring, because that already means "the other player said this too".
-    --speak-ring: rgba(11, 95, 255, 0.55);
-    // The adult notice. Informative, never alarming: no red, no warning yellow.
-    --notice-bg: #f4f6fb;
-    --notice-border: #4a5568;
-    --notice-text: #1a1a1a;
-    // Deliberately translucent: pictograms must stay visible underneath.
-    --celebrate-overlay: rgba(26, 127, 55, 0.35);
-
-    // One accent for the primary actions (talk, show, say). White on it is
-    // 7.3:1. The soft tint is for the mic's resting face.
-    --accent: #0b52cc;
-    --accent-text: #ffffff;
-    --accent-soft: #e8efff;
-    // Raised surfaces: tiles, header buttons, panels. Barely off the page
-    // colour, so hierarchy comes from the edge and shadow, not from contrast.
-    --surface: #f7f7fa;
-    --surface-border: #c9c9d1;
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    --meter-mid: #d99a00;
+    --meter-good: #167a38;
+    --meter-great: #1d4ed8;
+    --echo-ring: rgba(22, 122, 56, 0.6);
+    --speak-ring: rgba(29, 78, 216, 0.55);
+    --celebrate-overlay: rgba(22, 122, 56, 0.32);
+    --notice-bg: #fffaf3;
+    --notice-border: #8a6a50;
+    --notice-text: #38210f;
+    --card-border: #a88265;
+    --picto-placeholder-border: #7a6556;
+    --picto-placeholder-text: #6b5344;
+    --shadow: 0 2px 6px rgba(112, 62, 20, 0.14);
+    --shadow-raised: 0 10px 30px rgba(112, 62, 20, 0.22);
+    --backdrop: rgba(45, 22, 8, 0.55);
 }
 
-[data-theme="dark"] {
-    --bg-color: #{$dark-bg};
-    --text-color: #{$dark-text};
+// Calm and soft: pale blue and sage, little contrast between surfaces.
+:root[data-look="calm"] {
+    color-scheme: light;
+    --bg-color: #ecf4f6;
+    --text-color: #22343e;
+    --text-muted: #46606e;
+    --link-color: #1f5f82;
+    --focus-ring: #1d4ed8;
+    --surface: #f9fcfd;
+    --surface-border: #c9dbe2;
+    --input-border: #5f7a87;
+    --accent: #a6cbe4;
+    --accent-text: #0f2b3b;
+    --accent-strong: #2c5f7d;
+    --accent-soft: #d8e9f4;
+    --game: #524d87;
+    --game-soft: #e4e2f3;
+    --letters: #33604a;
+    --letters-soft: #d7eade;
+    --favorites: #6f5723;
+    --favorites-soft: #f0e7ca;
+    --stories: #83445c;
+    --stories-soft: #f3dfe7;
+    --turn-toggle-bg: #f9fcfd;
+    --turn-toggle-border: #5f7a87;
+    --turn-toggle-active-bg: #d7eade;
+    --turn-toggle-active-border: #33604a;
+    --mic-bg: #e0ebef;
+    --mic-border: #5f7a87;
+    --mic-idle: #647a85;
+    --mic-connecting: #7a5710;
+    --mic-live: #2f7047;
+    --mic-error: #a33a32;
+    --meter-quiet: #7a8a92;
+    --meter-low: #b5524c;
+    --meter-mid: #c29b45;
+    --meter-good: #2f7047;
+    --meter-great: #2c5f7d;
+    --echo-ring: rgba(47, 112, 71, 0.55);
+    --speak-ring: rgba(44, 95, 125, 0.55);
+    --celebrate-overlay: rgba(47, 112, 71, 0.28);
+    --notice-bg: #f9fcfd;
+    --notice-border: #5f7a87;
+    --notice-text: #22343e;
+    --card-border: #7d949f;
+    --picto-placeholder-border: #647a85;
+    --picto-placeholder-text: #506671;
+    --shadow: 0 2px 6px rgba(34, 70, 90, 0.1);
+    --shadow-raised: 0 10px 30px rgba(34, 70, 90, 0.16);
+    --backdrop: rgba(15, 34, 45, 0.55);
+}
 
-    --picto-bg: #ffffff;
-    --card-text: #1a1a1a;
-    --card-border: #a8a8a8;
-    --picto-placeholder-border: #a8a8a8;
-    --picto-placeholder-text: #c9c9c9;
-    --input-border: #a8a8a8;
-    --focus-ring: #7aa7ff;
-
-    // #b8b8b8 on #222222 is 7.4:1.
-    --text-muted: #b8b8b8;
-    --link-color: #8ab4ff;
-
-    --mic-bg: #2e2e2e;
-    --mic-border: #a8a8a8;
-    --mic-idle: #9e9e9e;
-    --mic-connecting: #e3a008;
+// Warm, dark.
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-color: #22160f;
+    --text-color: #fff1e4;
+    --text-muted: #d3b7a2;
+    --link-color: #ffb38a;
+    --focus-ring: #8fb4ff;
+    --surface: #31221a;
+    --surface-border: #5d4333;
+    --input-border: #b39580;
+    --accent: #ff9362;
+    --accent-text: #2a1003;
+    --accent-strong: #ffab85;
+    --accent-soft: #4a2a19;
+    --game: #cdb5ff;
+    --game-soft: #37295a;
+    --letters: #7fe0d0;
+    --letters-soft: #143d37;
+    --favorites: #ffd566;
+    --favorites-soft: #463408;
+    --stories: #ffa8ca;
+    --stories-soft: #4c1e34;
+    --turn-toggle-bg: #31221a;
+    --turn-toggle-border: #b39580;
+    --turn-toggle-active-bg: #143d37;
+    --turn-toggle-active-border: #7fe0d0;
+    --mic-bg: #3b2a20;
+    --mic-border: #b39580;
+    --mic-idle: #b0998a;
+    --mic-connecting: #e8a90c;
     --mic-live: #4ade80;
-    --mic-error: #ff6b6b;
-
-    --meter-quiet: #9e9e9e;
+    --mic-error: #ff8a7e;
+    --meter-quiet: #a8948a;
     --meter-low: #ff6b6b;
     --meter-mid: #ffc93c;
     --meter-good: #4ade80;
     --meter-great: #7aa7ff;
-
-    --turn-toggle-bg: #2e2e2e;
-    --turn-toggle-border: #a8a8a8;
-    --turn-toggle-active-bg: #1e3b28;
-    --turn-toggle-active-border: #4ade80;
     --echo-ring: rgba(74, 222, 128, 0.6);
-    --speak-ring: rgba(122, 167, 255, 0.65);
-    --notice-bg: #24262b;
-    --notice-border: #8f9bb3;
-    --notice-text: #f2f2f2;
-    --celebrate-overlay: rgba(74, 222, 128, 0.32);
+    --speak-ring: rgba(143, 180, 255, 0.65);
+    --celebrate-overlay: rgba(74, 222, 128, 0.3);
+    --notice-bg: #31221a;
+    --notice-border: #b39580;
+    --notice-text: #fff1e4;
+    --card-border: #c7a892;
+    --picto-placeholder-border: #b39580;
+    --picto-placeholder-text: #d3b7a2;
+    --shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    --shadow-raised: 0 10px 30px rgba(0, 0, 0, 0.6);
+    --backdrop: rgba(0, 0, 0, 0.65);
+}
 
-    // #111111 on #8ab4ff is 9.4:1.
-    --accent: #8ab4ff;
-    --accent-text: #111111;
-    --accent-soft: #1f2b47;
-    --surface: #2b2b30;
-    --surface-border: #55555e;
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+// Calm, dark.
+:root[data-look="calm"][data-theme="dark"] {
+    color-scheme: dark;
+    --bg-color: #172127;
+    --text-color: #e6f0f4;
+    --text-muted: #a7bdc7;
+    --link-color: #a6cbe4;
+    --focus-ring: #8fb4ff;
+    --surface: #1f2c34;
+    --surface-border: #38505c;
+    --input-border: #87a0ac;
+    --accent: #9cc4e0;
+    --accent-text: #0f2430;
+    --accent-strong: #b5d6ec;
+    --accent-soft: #213a4a;
+    --game: #c4bfee;
+    --game-soft: #302e4d;
+    --letters: #a9d6b9;
+    --letters-soft: #203b2e;
+    --favorites: #e3cf97;
+    --favorites-soft: #3d3520;
+    --stories: #e8b6c8;
+    --stories-soft: #432a36;
+    --turn-toggle-bg: #1f2c34;
+    --turn-toggle-border: #87a0ac;
+    --turn-toggle-active-bg: #203b2e;
+    --turn-toggle-active-border: #a9d6b9;
+    --mic-bg: #263640;
+    --mic-border: #87a0ac;
+    --mic-idle: #93a8b2;
+    --mic-connecting: #dcb35a;
+    --mic-live: #7fd49a;
+    --mic-error: #f29a91;
+    --meter-quiet: #87a0ac;
+    --meter-low: #e58a82;
+    --meter-mid: #e3c36a;
+    --meter-good: #7fd49a;
+    --meter-great: #9cc4e0;
+    --echo-ring: rgba(127, 212, 154, 0.6);
+    --speak-ring: rgba(156, 196, 224, 0.65);
+    --celebrate-overlay: rgba(127, 212, 154, 0.28);
+    --notice-bg: #1f2c34;
+    --notice-border: #87a0ac;
+    --notice-text: #e6f0f4;
+    --card-border: #9db3be;
+    --picto-placeholder-border: #87a0ac;
+    --picto-placeholder-text: #a7bdc7;
+    --shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    --shadow-raised: 0 10px 30px rgba(0, 0, 0, 0.55);
+    --backdrop: rgba(0, 0, 0, 0.65);
 }

@@ -24,6 +24,8 @@ export type { Correction, CorrectionEntry } from './corrections';
 export { pictogramImageUrl, searchCandidates } from './arasaac';
 export { exportCorrections } from './corrections';
 export { listDecks, cardWords, cardLetter, orderByScore } from './letterDecks';
+export { pickStoryWords, markWords } from './storyWords';
+export { default as STORY_THEMES } from './data/storyThemes.json';
 export type { LetterDeck, DeckWord, CardPosition, AgeBand } from './letterDecks';
 export { useWordCards } from './useWordCards';
 export { usePhraseCards } from './usePhraseCards';
@@ -61,6 +63,8 @@ export interface UseAacResult {
   correctionFor: (word: string) => Correction | null;
   /** Every correction, for the adult review list. Both languages. */
   corrections: CorrectionEntry[];
+  /** Re-read corrections that arrived from another device. */
+  reloadCorrections: () => void;
   /** Forget every cached pictogram. Adult action. Corrections survive it. */
   forgetAll: () => void;
 }
@@ -240,7 +244,13 @@ export function useAac(lang: Lang, options: UseAacOptions = {}): UseAacResult {
     if (phraseRef.current) sayRef.current(phraseRef.current);
   }, []);
 
+  const reloadCorrections = useCallback(() => {
+    setCorrections(listCorrections());
+    if (phraseRef.current) sayRef.current(phraseRef.current);
+  }, []);
+
   return {
+    reloadCorrections,
     words,
     isResolving,
     phrase,

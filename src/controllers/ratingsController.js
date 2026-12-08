@@ -45,3 +45,13 @@ export function clearChildRatings(state, childId) {
   delete rest[childId];
   return rest;
 }
+
+/** Counts for the adult panel. Never shown to the child. */
+export function summarizeRatings(state, childId) {
+  const scores = Object.values(state[childId] ?? {});
+  return {
+    practised: scores.length,
+    known: scores.filter((score) => score > 0).length,
+    again: scores.filter((score) => score < 0).length,
+  };
+}

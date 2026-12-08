@@ -5,8 +5,10 @@ import {
   MAX_SENSITIVITY_DB,
   MIN_SENSITIVITY_DB,
 } from '../../controllers/micSensitivityController.js';
+import { LOOKS, getInitialLook, setLook } from '../../controllers/lookController.js';
 import { getInitialTheme, setTheme } from '../../controllers/themeController.js';
-import { BANDS, newChildId } from '../../controllers/childrenController.js';
+import { BANDS, editChild, newChildId, removeChild } from '../../controllers/childrenController.js';
+import { summarizeRatings } from '../../controllers/ratingsController.js';
 import { listMicrophones } from '../../speech/useSpeech.ts';
 import SyncPanel from './SyncPanel.jsx';
 
@@ -42,11 +44,16 @@ export default function AdultPanel({
   onLevelReadoutChange,
   profiles,
   onProfilesChange,
+  ratings,
+  session,
+  onSessionChange,
   onClearRatings,
   favorites,
   onRemoveFavorite,
   onClearFavorites,
 }) {
+  const [look, setLookState] = useState(getInitialLook);
+  const [theme, setThemeState] = useState(getInitialTheme);
   const [newName, setNewName] = useState('');
   const [newAge, setNewAge] = useState(BANDS[0]);
 
@@ -58,12 +65,6 @@ export default function AdultPanel({
     setNewName('');
   }
 
-  function removeChild(id) {
-    onProfilesChange({
-      active: profiles.active === id ? null : profiles.active,
-      children: profiles.children.filter((c) => c.id !== id),
-    });
-  }
   const closeRef = useRef(null);
   const [showJson, setShowJson] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -128,8 +129,9 @@ export default function AdultPanel({
   const labels = {
     es: {
       title: 'Ajustes',
-      theme: 'Tema',
-      toggleTheme: 'Cambiar tema',
+      theme: 'Aspecto',
+      looks: { warm: 'Cálido y alegre', calm: 'Suave y tranquilo' },
+      themes: { light: 'Claro', dark: 'Oscuro' },
       readingTier: 'Palabras de enlace',
       readingTierHelp:
         'Cuántas palabras de enlace aparecen cuando el modo lectura está activado, con el botón de la cabecera. No cambia nada mientras esté desactivado.',
@@ -172,6 +174,11 @@ export default function AdultPanel({
       remove: 'Quitar',
       removeName: (n) => `Quitar a ${n}`,
       bands: { 3: '3 a 5 años', 6: '6 a 8 años', 9: '9 a 11 años' },
+      useChild: (n) => `Jugar con ${n || 'este niño'}`,
+      progress: ({ practised, known, again }) =>
+        practised === 0
+          ? 'Todavía sin cartas valoradas.'
+          : `Cartas practicadas: ${practised}. La sé: ${known}. Otra vez: ${again}.`,
       clearRatings: 'Borrar valoraciones de este niño',
       clearRatingsHelp: 'Las cartas vuelven a salir en orden aleatorio.',
       favorites: 'Favoritos',
@@ -205,15 +212,16 @@ export default function AdultPanel({
       showJson: 'Exportar correcciones',
       hideJson: 'Ocultar exportación',
       jsonHelp:
-        'Todo lo corregido, ignorado y marcado, en las dos lenguas. Tócalo para seleccionarlo todo y cópialo. Es la única forma de sacar esto del dispositivo.',
+        'Todo lo corregido, ignorado y marcado, en las dos lenguas. Tócalo para seleccionarlo todo y cópialo.',
       copy: 'Copiar',
       copied: 'Copiado',
       close: 'Cerrar',
     },
     en: {
       title: 'Settings',
-      theme: 'Theme',
-      toggleTheme: 'Switch theme',
+      theme: 'Appearance',
+      looks: { warm: 'Warm and playful', calm: 'Calm and soft' },
+      themes: { light: 'Light', dark: 'Dark' },
       readingTier: 'Linking words',
       readingTierHelp:
         'How many linking words appear when reading mode is on, using the header button. Changes nothing while it is off.',
@@ -256,6 +264,11 @@ export default function AdultPanel({
       remove: 'Remove',
       removeName: (n) => `Remove ${n}`,
       bands: { 3: 'Ages 3 to 5', 6: 'Ages 6 to 8', 9: 'Ages 9 to 11' },
+      useChild: (n) => `Play as ${n || 'this child'}`,
+      progress: ({ practised, known, again }) =>
+        practised === 0
+          ? 'No cards rated yet.'
+          : `Cards practised: ${practised}. Got it: ${known}. Again: ${again}.`,
       clearRatings: 'Clear ratings for this child',
       clearRatingsHelp: 'Cards go back to random order.',
       favorites: 'Favourites',
@@ -286,7 +299,7 @@ export default function AdultPanel({
       showJson: 'Export corrections',
       hideJson: 'Hide export',
       jsonHelp:
-        'Everything pinned, ignored and flagged, both languages. Tap it to select all, then copy. This is the only way to get any of it off the device.',
+        'Everything pinned, ignored and flagged, both languages. Tap it to select all, then copy.',
       copy: 'Copy',
       copied: 'Copied',
       close: 'Close',
@@ -327,12 +340,39 @@ export default function AdultPanel({
 
         <fieldset className="adult-panel__group">
           <legend>{labels.theme}</legend>
-          <button
-            type="button"
-            onClick={() => setTheme(getInitialTheme() === 'light' ? 'dark' : 'light')}
-          >
-            {labels.toggleTheme}
-          </button>
+          <div className="adult-panel__row">
+            {LOOKS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={option === look ? 'is-active' : ''}
+                aria-pressed={option === look}
+                onClick={() => {
+                  setLook(option);
+                  setLookState(option);
+                }}
+              >
+                <span className={`look-swatch look-swatch--${option}`} aria-hidden="true" />
+                {labels.looks[option]}
+              </button>
+            ))}
+          </div>
+          <div className="adult-panel__row">
+            {['light', 'dark'].map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={option === theme ? 'is-active' : ''}
+                aria-pressed={option === theme}
+                onClick={() => {
+                  setTheme(option);
+                  setThemeState(option);
+                }}
+              >
+                {labels.themes[option]}
+              </button>
+            ))}
+          </div>
         </fieldset>
 
         {/* Children. One active at a time: the name for game mode, the age
@@ -342,25 +382,54 @@ export default function AdultPanel({
           <p className="adult-panel__help">{labels.childrenHelp}</p>
 
           {profiles.children.length === 0 ? (
-            <p className="adult-panel__help">{labels.noChildren}</p>
+            <>
+              <p className="adult-panel__help">{labels.noChildren}</p>
+              <p className="adult-panel__help">{labels.progress(summarizeRatings(ratings, 'default'))}</p>
+            </>
           ) : (
             profiles.children.map((child) => (
               <div key={child.id} className="adult-panel__child">
-                <label className="adult-panel__radio">
-                  <input
-                    type="radio"
-                    name="active-child"
-                    value={child.id}
-                    checked={profiles.active === child.id}
-                    onChange={() => onProfilesChange({ ...profiles, active: child.id })}
-                  />
-                  <span>
-                    {child.name} <span className="adult-panel__child-age">({labels.bands[child.age]})</span>
-                  </span>
-                </label>
-                <button type="button" onClick={() => removeChild(child.id)} aria-label={labels.removeName(child.name)}>
+                <input
+                  type="radio"
+                  name="active-child"
+                  value={child.id}
+                  checked={profiles.active === child.id}
+                  onChange={() => onProfilesChange({ ...profiles, active: child.id })}
+                  aria-label={labels.useChild(child.name)}
+                />
+                <input
+                  type="text"
+                  className="adult-panel__text"
+                  maxLength={24}
+                  autoComplete="off"
+                  value={child.name}
+                  onChange={(event) => onProfilesChange(editChild(profiles, child.id, { name: event.target.value }))}
+                  aria-label={`${labels.childName}: ${child.name}`}
+                />
+                <select
+                  className="adult-panel__select"
+                  value={child.age}
+                  onChange={(event) =>
+                    onProfilesChange(editChild(profiles, child.id, { age: Number(event.target.value) }))
+                  }
+                  aria-label={`${labels.childAge}: ${child.name}`}
+                >
+                  {BANDS.map((band) => (
+                    <option key={band} value={band}>
+                      {labels.bands[band]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => onProfilesChange(removeChild(profiles, child.id))}
+                  aria-label={labels.removeName(child.name)}
+                >
                   {labels.remove}
                 </button>
+                <p className="adult-panel__help adult-panel__child-progress">
+                  {labels.progress(summarizeRatings(ratings, child.id))}
+                </p>
               </div>
             ))
           )}
@@ -412,7 +481,7 @@ export default function AdultPanel({
 
         {/* Right below the children, because that is what an adult is looking
             at when they realise they do not want to set it all up twice. */}
-        <SyncPanel lang={lang} />
+        <SyncPanel lang={lang} session={session} onSessionChange={onSessionChange} />
 
         {/* Reading tier. Lives here rather than in the header because it is a
             calibration an adult sets once, not something to flip back and
@@ -627,7 +696,7 @@ export default function AdultPanel({
           ) : (
             <ul className="adult-panel__corrections">
               {favorites.map((favorite) => (
-                <li key={`${favorite.lang}.${favorite.text}`} className="adult-panel__correction">
+                <li key={`${favorite.lang}.${favorite.text}`} className="adult-panel__correction adult-panel__correction--plain">
                   <span className="adult-panel__correction-word">
                     {favorite.text} <span lang="en">({favorite.lang})</span>
                   </span>

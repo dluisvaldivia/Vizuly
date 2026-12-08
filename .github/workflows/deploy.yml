@@ -33,12 +33,15 @@ jobs:
 
       - run: npx vitest run
 
-      # VITE_ vars are inlined into the bundle at build time, so this value
-      # ends up publicly readable in the deployed JS. The secret keeps it out
-      # of the repo, not out of the bundle. Proxying it server-side is v2.
+      # VITE_ vars are inlined into the bundle at build time, so these values
+      # end up publicly readable in the deployed JS. The secrets keep them out
+      # of the repo, not out of the bundle. Proxying Deepgram is v2.
+      # Without the last two, the published app has no sign in and no stories.
       - run: npm run build
         env:
           VITE_DEEPGRAM_API_KEY: ${{ secrets.VITE_DEEPGRAM_API_KEY }}
+          VITE_SYNC_URL: ${{ secrets.VITE_SYNC_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
 
       # enablement: turns Pages on via the API if it is not already enabled,
       # so a fresh clone or a reset Pages setting does not hard-fail the job.

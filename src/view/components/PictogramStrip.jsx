@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { LuSquareDashed } from 'react-icons/lu';
+import EmptyFrames from './EmptyFrames.jsx';
 
 import { pictogramImageUrl } from '../../aac/useAac.ts';
 import { useLongPress } from '../hooks/useLongPress.js';
@@ -63,7 +63,7 @@ export default function PictogramStrip({
         // Three empty frames where the pictograms will go. The picture is for
         // the child, the sentence under it for the adult.
         <div className="pictogram-strip__empty">
-          <LuSquareDashed className="pictogram-strip__empty-art" aria-hidden="true" />
+          <EmptyFrames />
           <p>{labels.empty}</p>
         </div>
       ) : (

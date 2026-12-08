@@ -15,19 +15,36 @@ function installStorage(seed = {}) {
   return store;
 }
 
-/**
- * The module reads VITE_SYNC_URL once at import, so each test imports it fresh
- * with the variable already stubbed.
- */
+/** The module reads its settings once at import, so each test imports fresh. */
 async function loadSync(url = 'https://sync.example') {
   vi.stubEnv('VITE_SYNC_URL', url);
+  vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'client');
   vi.resetModules();
   return import('./syncController.js');
 }
 
-beforeEach(() => {
-  installStorage();
+const SESSION = JSON.stringify({ token: 'a'.repeat(64), family: 'f1' });
+const device = (extra = {}) => ({
+  'vizuly.children.v1': JSON.stringify({ active: 'c1', children: [{ id: 'c1', name: 'A', age: 3 }] }),
+  'vizuly.ratings.v1': JSON.stringify({ c1: { 'es.mesa': 1 } }),
+  'vizuly.correction.v1.es.papá': 'pin:31146',
+  // Derivable and deliberately local: it must not travel.
+  'vizuly.pictogram.v1.es.agua': '2248',
+  ...extra,
 });
+
+/** A server holding these records, remembering what is pushed to it. */
+function server(records = []) {
+  const pushed = [];
+  vi.stubGlobal('fetch', async (url, { method, body }) => {
+    if (method === 'GET') return { ok: true, json: async () => ({ rev: 5, records }) };
+    pushed.push(...JSON.parse(body).changes);
+    return { ok: true, json: async () => ({ rev: 6 }) };
+  });
+  return pushed;
+}
+
+beforeEach(() => installStorage());
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -35,63 +52,79 @@ afterEach(() => {
 });
 
 describe('syncController', () => {
-  it('snapshots profiles, favourites, ratings and every correction, never the pictogram cache', async () => {
-    installStorage({
-      'vizuly.children.v1': '{"active":"c1","children":[]}',
-      'vizuly.favorites.v1': '{"c1":[]}',
-      'vizuly.ratings.v1': '{"c1":{"es.cama":2}}',
-      'vizuly.correction.v1.es.papá': '31146',
-      'vizuly.correction.v1.en.cat': '2458',
-      // Derivable and deliberately local: it must not travel.
-      'vizuly.pictogram.v1.es.agua': '2248',
-      'vizuly.lang': 'es',
-    });
-    const { snapshot } = await loadSync();
-
-    expect(Object.keys(snapshot().entries).sort()).toEqual([
-      'vizuly.children.v1',
-      'vizuly.correction.v1.en.cat',
-      'vizuly.correction.v1.es.papá',
-      'vizuly.favorites.v1',
-      'vizuly.ratings.v1',
+  it('splits what syncs into one record per thing, never the pictogram cache', async () => {
+    installStorage(device());
+    const { localRecords } = await loadSync();
+    expect(Object.keys(localRecords()).sort()).toEqual([
+      'child.c1',
+      'correction.es.papá',
+      'rating.c1.es.mesa',
     ]);
   });
 
-  it('round-trips a snapshot back into storage', async () => {
-    const store = installStorage();
-    const { applySnapshot } = await loadSync();
+  it('on first sign in sends what is only here and takes the account where both have it', async () => {
+    const store = installStorage(device({ 'vizuly.sync.session.v1': SESSION }));
+    const { syncNow } = await loadSync();
+    const pushed = server([
+      { key: 'rating.c1.es.mesa', value: '3' },
+      { key: 'rating.c1.es.sol', value: '-2' },
+    ]);
 
-    expect(
-      applySnapshot({ at: 5, entries: { 'vizuly.favorites.v1': '{"c1":[{"text":"cama","lang":"es"}]}' } }),
-    ).toBe(true);
-    expect(store.get('vizuly.favorites.v1')).toBe('{"c1":[{"text":"cama","lang":"es"}]}');
+    expect([...(await syncNow())]).toEqual(['rating']);
+    expect(JSON.parse(store.get('vizuly.ratings.v1')).c1).toEqual({ 'es.mesa': 3, 'es.sol': -2 });
+    expect(pushed.map((c) => c.key).sort()).toEqual(['child.c1', 'correction.es.papá']);
   });
 
-  it('ignores a remote snapshot that is not newer than this device', async () => {
-    installStorage({ 'vizuly.sync.account.v1': 'a'.repeat(32), 'vizuly.sync.at.v1': '100' });
-    const { pull } = await loadSync();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ at: 99, entries: {} }) }));
+  it('keeps a change made here since the last sync, then sends only that', async () => {
+    const store = installStorage(device({ 'vizuly.sync.session.v1': SESSION }));
+    const { syncNow } = await loadSync();
+    server();
+    await syncNow();
 
-    expect(await pull()).toBeNull();
+    store.set('vizuly.ratings.v1', JSON.stringify({ c1: { 'es.mesa': 2 } }));
+    const pushed = server([{ key: 'rating.c1.es.mesa', value: '-3' }]);
+    await syncNow();
+    expect(pushed).toEqual([{ key: 'rating.c1.es.mesa', value: '2' }]);
   });
 
-  it('does nothing at all with no Worker configured', async () => {
-    installStorage({ 'vizuly.sync.account.v1': 'a'.repeat(32) });
+  it('carries deletions both ways', async () => {
+    const store = installStorage(device({ 'vizuly.sync.session.v1': SESSION }));
+    const { syncNow } = await loadSync();
+    server();
+    await syncNow();
+
+    store.delete('vizuly.correction.v1.es.papá');
+    const pushed = server([{ key: 'child.c1', value: null }]);
+    await syncNow();
+    expect(pushed).toContainEqual({ key: 'correction.es.papá', value: null });
+    expect(JSON.parse(store.get('vizuly.children.v1')).children).toEqual([]);
+  });
+
+  it('does nothing signed out or with no Worker configured', async () => {
+    installStorage(device());
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const { syncAvailable, pull, push } = await loadSync('');
+    const signedOut = await loadSync();
+    await signedOut.syncNow();
+    await signedOut.flush();
 
-    expect(syncAvailable()).toBe(false);
-    expect(await pull()).toBeNull();
-    expect(await push()).toBe(false);
+    installStorage(device({ 'vizuly.sync.session.v1': SESSION }));
+    const noWorker = await loadSync('');
+    expect(noWorker.syncAvailable()).toBe(false);
+    await noWorker.syncNow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('a failed push is silent and reports false', async () => {
-    installStorage({ 'vizuly.sync.account.v1': 'a'.repeat(32) });
-    const { push } = await loadSync();
+  it('is silent offline, and forgets a session the server rejects', async () => {
+    const store = installStorage(device({ 'vizuly.sync.session.v1': SESSION }));
+    const { syncNow, getSession } = await loadSync();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    expect((await syncNow()).size).toBe(0);
+    expect(getSession()).not.toBeNull();
 
-    expect(await push()).toBe(false);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) }));
+    await syncNow();
+    expect(getSession()).toBeNull();
+    expect(store.get('vizuly.ratings.v1')).toBeDefined();
   });
 });

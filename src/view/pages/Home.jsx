@@ -37,6 +37,7 @@ import {
   getInitialChildren,
   setChildren,
   activeChild,
+  adoptDefault,
 } from '../../controllers/childrenController.js';
 import {
   getInitialRatings,
@@ -53,12 +54,16 @@ import {
   removeFavorite,
   clearChildFavorites,
 } from '../../controllers/favoritesController.js';
+import { flush, getSession, syncAvailable, syncNow } from '../../controllers/syncController.js';
 import {
-  pull as pullSync,
-  push as pushSync,
-  applySnapshot as applySyncSnapshot,
-} from '../../controllers/syncController.js';
+  getInitialStories,
+  setStories,
+  storiesFor,
+  addStory,
+  removeStory,
+} from '../../controllers/storiesController.js';
 import { useLongPress } from '../hooks/useLongPress.js';
+import BrandMark from '../components/BrandMark.jsx';
 import PictogramStrip from '../components/PictogramStrip.jsx';
 import TextInput from '../components/TextInput.jsx';
 import MicButton from '../components/MicButton.jsx';
@@ -74,6 +79,8 @@ import VoiceNotice from '../components/VoiceNotice.jsx';
 import FavoritesToggle from '../components/FavoritesToggle.jsx';
 import FavoritesView from '../components/FavoritesView.jsx';
 import FavoriteStar from '../components/FavoriteStar.jsx';
+import StoriesToggle from '../components/StoriesToggle.jsx';
+import StoriesView from '../components/StoriesView.jsx';
 
 /**
  * The app.
@@ -144,12 +151,40 @@ export default function Home() {
     (text) => isSaved(favorites, childId, lang, text),
     [favorites, childId, lang],
   );
+  /** Give a child what was saved on this device before it had a profile. */
+  const adoptUnnamed = useCallback((id) => {
+    setRatingsState((state) => adoptDefault(state, id));
+    setFavoritesState((state) => adoptDefault(state, id));
+    setStoriesState((state) => adoptDefault(state, id));
+  }, []);
+  const onProfilesChange = useCallback(
+    (next) => {
+      setProfilesState(next);
+      if (profiles.children.length === 0 && next.children.length > 0) adoptUnnamed(next.children[0].id);
+    },
+    [profiles, adoptUnnamed],
+  );
+  /** Saved stories for every child, keyed by child id. */
+  const [stories, setStoriesState] = useState(getInitialStories);
+  const childStories = useMemo(() => storiesFor(stories, childId), [stories, childId]);
+  const onSaveStory = useCallback(
+    (story) => setStoriesState((state) => addStory(state, childId, story)),
+    [childId],
+  );
+  const onRemoveStory = useCallback(
+    (id) => setStoriesState((state) => removeStory(state, childId, id)),
+    [childId],
+  );
+  /** The pictograms of the open story, so the voice can prepare them. */
+  const [storyCards, setStoryCards] = useState(null);
+  /** The signed-in adult, or null. Changes only what syncs and who can write stories. */
+  const [session, setSessionState] = useState(getSession);
   const [adultOpen, setAdultOpen] = useState(false);
   /** The word whose fix dialog is open, or null. Set by a long press. */
   const [fixTarget, setFixTarget] = useState(null);
   /**
-   * Which screen is open over the strip, if any: null, 'echo', 'cards' or
-   * 'favorites'. One value rather than a boolean per screen, so two can never
+   * Which screen is open over the strip, if any: null, 'echo', 'cards',
+   * 'favorites' or 'stories'. One value rather than a boolean per screen, so two can never
    * be open at once.
    */
   const [activeScreen, setActiveScreen] = useState(null);
@@ -227,6 +262,7 @@ export default function Home() {
     undoCorrection,
     correctionFor,
     corrections,
+    reloadCorrections,
   } = useAac(lang, { mode: outputMode, tier: readingTier });
 
   useEffect(() => {
@@ -245,34 +281,63 @@ export default function Home() {
     setFavorites(favorites);
   }, [favorites]);
 
-  /**
-   * Cross-device sync, when an adult has paired this device.
-   *
-   * Receiving happens on start AND every time the tab comes back to the front,
-   * so a device left open all afternoon is up to date the moment someone looks
-   * at it again rather than only after a restart. A newer snapshot reloads the
-   * page, because every controller reads storage once on init.
-   *
-   * Sending happens when the tab goes to the back, the one moment nobody is
-   * waiting on it, and it covers corrections too without src/aac having to know
-   * sync exists.
-   *
-   * Both calls swallow every failure: this may never block the child.
-   */
   useEffect(() => {
-    const receive = () =>
-      pullSync().then((remote) => {
-        if (remote && applySyncSnapshot(remote)) window.location.reload();
-      });
+    setStories(stories);
+  }, [stories]);
 
-    receive();
+  /**
+   * Family sync, when an adult has signed in on this device.
+   *
+   * It runs on start, shortly after any change, and whenever the tab comes back
+   * or the network does. Going to the background sends what is left. Anything
+   * that arrives from another device is read straight into state, with no
+   * reload, so nothing changes under the child's finger.
+   *
+   * Every call swallows every failure: this may never block the child.
+   */
+  const sync = useCallback(
+    () =>
+      syncNow().then((kinds) => {
+        if (kinds.has('child')) setProfilesState(getInitialChildren());
+        if (kinds.has('rating')) setRatingsState(getInitialRatings());
+        if (kinds.has('favorites')) setFavoritesState(getInitialFavorites());
+        if (kinds.has('story')) setStoriesState(getInitialStories());
+        if (kinds.has('correction')) reloadCorrections();
+        // A profile from another device takes over from the unnamed child.
+        const arrived = kinds.has('child') ? getInitialChildren() : null;
+        if (arrived?.children.length) adoptUnnamed(arrived.active);
+        setSessionState((current) => {
+          const latest = getSession();
+          return current?.token === latest?.token ? current : latest;
+        });
+      }),
+    [reloadCorrections, adoptUnnamed],
+  );
+
+  const onSessionChange = useCallback(() => {
+    setSessionState(getSession());
+    sync();
+  }, [sync]);
+
+  useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') pushSync();
-      else receive();
+      if (document.visibilityState === 'hidden') flush();
+      else sync();
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+    window.addEventListener('online', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', sync);
+    };
+  }, [sync]);
+
+  // Declared after the effects that save each store, so what is sent is what
+  // was just written. The pause lets a run of swipes go as one request.
+  useEffect(() => {
+    const timer = setTimeout(sync, 1500);
+    return () => clearTimeout(timer);
+  }, [profiles, ratings, favorites, stories, corrections, sync]);
 
   // The decks are Spanish. Switching to a language without any leaves cards
   // mode rather than showing an empty picker.
@@ -340,10 +405,11 @@ export default function Home() {
     onDeviceChange: handleDeviceOpened,
   });
 
-  const voiceWords = useMemo(
-    () => (activeScreen === 'cards' ? (cardWord ? [cardWord] : []) : words),
-    [activeScreen, cardWord, words],
-  );
+  const voiceWords = useMemo(() => {
+    if (activeScreen === 'cards') return cardWord ? [cardWord] : NO_WORDS;
+    if (activeScreen === 'stories') return storyCards ?? NO_WORDS;
+    return words;
+  }, [activeScreen, cardWord, storyCards, words]);
   const prefetchWords = useMemo(
     () => (activeScreen === 'cards' && deckCards ? deckCards : NO_WORDS),
     [activeScreen, deckCards],
@@ -459,11 +525,13 @@ export default function Home() {
       clear: 'Borrar',
       micUnavailable: 'Micrófono no disponible',
       adultHint: 'Mantén pulsado para ajustes',
+      sections: 'Secciones',
     },
     en: {
       clear: 'Clear',
       micUnavailable: 'Microphone unavailable',
       adultHint: 'Long press for settings',
+      sections: 'Sections',
     },
   }[lang];
 
@@ -484,17 +552,14 @@ export default function Home() {
             aria-label={`Vizuly. ${labels.adultHint}`}
             title={labels.adultHint}
           >
-            {/* Stretched to the header's full height: the viewBox is squashed on
-                purpose (preserveAspectRatio none), so the letters grow tall. */}
-            <svg className="app__wordmark" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
-              <text x="0" y="100" textLength="300" lengthAdjust="spacingAndGlyphs">
-                VIZULY
-              </text>
-            </svg>
+            <BrandMark className="app__mark" />
+            <span className="app__wordmark" aria-hidden="true">
+              Vizuly
+            </span>
           </button>
         </h1>
 
-        <div className="app__header-controls">
+        <nav className="app__modes" aria-label={labels.sections}>
           {/* Plain tap, not gated behind the long-press gesture: unlike
               settings, a wrong tap into game mode does no harm. */}
           <GameModeToggle active={activeScreen === 'echo'} onToggle={() => toggleScreen('echo')} lang={lang} />
@@ -509,8 +574,14 @@ export default function Home() {
             onToggle={() => toggleScreen('favorites')}
             lang={lang}
           />
-          <LanguageToggle lang={lang} onChange={setLangState} />
-        </div>
+          {/* Absent from a build with no server and no saved story, which has
+              nothing to show here. */}
+          {syncAvailable() || childStories.length > 0 ? (
+            <StoriesToggle active={activeScreen === 'stories'} onToggle={() => toggleScreen('stories')} lang={lang} />
+          ) : null}
+        </nav>
+
+        <LanguageToggle lang={lang} onChange={setLangState} />
       </header>
 
       <main className="app__main">
@@ -518,10 +589,11 @@ export default function Home() {
           // Mounted only here, like GameMode, so leaving and coming back always
           // starts again at the letter picker. Keyed on the language for the
           // same reason: a deck id like "m" exists in both, and must not carry
-          // one language's filters into the other. The age band is in the key
-          // too, so changing the active child starts again at the picker.
+          // one language's filters into the other. The child and age band are in
+          // the key too, so changing the active child starts again at the
+          // picker with that child's own order.
           <LetterCards
-            key={`${lang}.${ageBand}`}
+            key={`${lang}.${childId}.${ageBand}`}
             lang={lang}
             age={ageBand}
             scores={scores}
@@ -533,6 +605,21 @@ export default function Home() {
             onDeckChange={setDeckCards}
             isFavorite={isFavorite}
             onToggleFavorite={onToggleFavorite}
+          />
+        ) : activeScreen === 'stories' ? (
+          <StoriesView
+            key={`${lang}.${childId}`}
+            lang={lang}
+            age={ageBand}
+            scores={scores}
+            stories={childStories.filter((story) => story.lang === lang)}
+            signedIn={Boolean(session)}
+            revision={corrections}
+            onSave={onSaveStory}
+            onRemove={onRemoveStory}
+            onSpeak={handleSpeak}
+            onFix={setFixTarget}
+            onCardsChange={setStoryCards}
           />
         ) : activeScreen === 'favorites' ? (
           <FavoritesView
@@ -642,7 +729,10 @@ export default function Home() {
         onLevelReadoutChange={setLevelReadoutState}
         voiceBudget={voice.budget}
         profiles={profiles}
-        onProfilesChange={setProfilesState}
+        onProfilesChange={onProfilesChange}
+        ratings={ratings}
+        session={session}
+        onSessionChange={onSessionChange}
         onClearRatings={onClearRatings}
         favorites={childFavorites}
         onRemoveFavorite={onRemoveFavorite}

@@ -1,0 +1,12 @@
+[
+  { "id": "adventure", "prompt": "an adventure following a map to a surprise", "es": { "name": "Aventura", "word": "mapa" }, "en": { "name": "Adventure", "word": "map" } },
+  { "id": "space", "prompt": "a trip into space in a rocket", "es": { "name": "Espacio", "word": "cohete" }, "en": { "name": "Space", "word": "rocket" } },
+  { "id": "scifi", "prompt": "science fiction with a friendly robot", "es": { "name": "Robots", "word": "robot" }, "en": { "name": "Robots", "word": "robot" } },
+  { "id": "pirates", "prompt": "friendly pirates looking for treasure", "es": { "name": "Piratas", "word": "pirata" }, "en": { "name": "Pirates", "word": "pirate" } },
+  { "id": "animals", "prompt": "animals who are friends and help each other", "es": { "name": "Animales", "word": "león" }, "en": { "name": "Animals", "word": "lion" } },
+  { "id": "fairytale", "prompt": "a gentle fairy tale with a castle", "es": { "name": "Cuento de hadas", "word": "castillo" }, "en": { "name": "Fairy tale", "word": "castle" } },
+  { "id": "dinosaurs", "prompt": "a day with kind dinosaurs", "es": { "name": "Dinosaurios", "word": "dinosaurio" }, "en": { "name": "Dinosaurs", "word": "dinosaur" } },
+  { "id": "sea", "prompt": "an adventure under the sea", "es": { "name": "El mar", "word": "pez" }, "en": { "name": "The sea", "word": "fish" } },
+  { "id": "halloween", "prompt": "a cheerful Halloween night with pumpkins and costumes", "es": { "name": "Halloween", "word": "calabaza" }, "en": { "name": "Halloween", "word": "pumpkin" } },
+  { "id": "zombies", "prompt": "silly, clumsy, kind zombies who only want to play", "es": { "name": "Zombis", "word": "zombi" }, "en": { "name": "Zombies", "word": "zombie" } }
+]

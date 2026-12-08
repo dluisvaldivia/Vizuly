@@ -5,36 +5,68 @@
 
 $target-min: 3rem; // Never smaller than this for anything tappable.
 
+// The tick on a chosen option. Drawn, not typed, so a screen reader does not
+// read "check mark" after the name: aria-pressed already says it.
+@mixin tick {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5.5 5.5L20 6.5' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
 .app {
+  // A card flying off must not give the page a sideways scrollbar.
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
+  // A tablet held sideways keeps everything within reach of the middle.
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
   padding: 1rem;
   gap: 1rem;
 }
 
+// On a phone the logo and the language share the first row and the sections get
+// the whole second row, each one as wide as it can be. From tablet width up,
+// everything is one row.
 .app__header {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.app__title {
-  font-size: 1.25rem;
-  margin: 0;
-}
-
-.app__header-controls {
-  display: flex;
-  // Five buttons do not fit beside the title on a narrow phone. Wrapping keeps
-  // every one of them reachable rather than pushing the last one off screen.
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "title language"
+    "modes modes";
   align-items: center;
-  align-self: center;
-  gap: 1rem;
+  gap: 0.75rem;
+
+  .language-toggle {
+    grid-area: language;
+  }
+}
+
+.app__modes {
+  grid-area: modes;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (min-width: 44rem) {
+  .app__header {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "title modes language";
+  }
+
+  .app__modes {
+    grid-auto-columns: 6.5rem;
+    justify-content: end;
+  }
 }
 
 // Screen-reader only. Used for state announcements that have no visible text
@@ -72,6 +104,7 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
 .pictogram-strip__list {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 1rem;
   list-style: none;
   margin: 0;
@@ -91,8 +124,8 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
   width: clamp(7rem, 22vw, 12rem);
   height: clamp(7rem, 22vw, 12rem);
   object-fit: contain;
-  background: var(--picto-bg, #fff);
-  border-radius: 0.75rem;
+  background: var(--picto-bg);
+  border-radius: 1.25rem;
   // A card on the page rather than a picture floating on it.
   border: 2px solid var(--surface-border);
   box-shadow: var(--shadow);
@@ -104,14 +137,15 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
   justify-content: center;
   // Neutral, not a warning. A miss is not the child's fault and there are no
   // failure states in this app.
-  border: 3px dashed var(--picto-placeholder-border, #b0b0b0);
-  color: var(--picto-placeholder-text, #767676);
+  border: 3px dashed var(--picto-placeholder-border);
+  color: var(--picto-placeholder-text);
   font-size: 3rem;
   background: transparent;
 }
 
 .pictogram-strip__word {
-  font-size: 0.9rem;
+  font-size: 1rem;
+  font-weight: 700;
   color: var(--text-muted);
 }
 
@@ -127,10 +161,18 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
   text-align: center;
 }
 
-.pictogram-strip__empty-art {
-  width: 6rem;
-  height: 6rem;
-  opacity: 0.8;
+.empty-frames {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+
+  span {
+    width: clamp(4.5rem, 22vw, 7rem);
+    aspect-ratio: 1;
+    border: 3px dashed var(--picto-placeholder-border);
+    border-radius: 1.25rem;
+    background: var(--surface);
+  }
 }
 
 // Reading mode: a connector joins two words, it is not one of the words.
@@ -198,7 +240,7 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
   color: var(--notice-text);
   font-size: 0.95rem;
   line-height: 1.35;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
+  box-shadow: var(--shadow-raised);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -241,10 +283,10 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
   flex: 1 1 12rem;
   min-height: $target-min;
   font-size: 1.25rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.75rem;
-  border: 2px solid var(--input-border, #767676);
-  background: var(--bg-color);
+  padding: 0.5rem 1.25rem;
+  border-radius: 999px;
+  border: 2px solid var(--input-border);
+  background: var(--surface);
   color: var(--text-color);
 }
 
@@ -258,13 +300,37 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
   min-width: $target-min;
   padding: 0.5rem 1.25rem;
   font-size: 1.1rem;
-  font-weight: 600;
-  border-radius: 0.75rem;
+  font-weight: 800;
+  border-radius: 999px;
   border: 2px solid var(--surface-border);
   background: var(--surface);
   color: var(--text-color);
   box-shadow: var(--shadow);
   cursor: pointer;
+}
+
+// Show, reading and clear share one row, even on a narrow phone.
+.text-input__row button {
+  flex: 1 0 auto;
+  justify-content: center;
+}
+
+@media (max-width: 30rem) {
+  .text-input__row {
+    gap: 0.5rem;
+
+    button {
+      gap: 0.35rem;
+      padding-inline: 0.75rem;
+      font-size: 1rem;
+    }
+  }
+}
+
+@media (min-width: 44rem) {
+  .text-input__row button {
+    flex-grow: 0;
+  }
 }
 
 // The one primary action on each screen wears the accent.
@@ -295,7 +361,7 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
 
 // Focus must always be visible, in both themes.
 :focus-visible {
-  outline: 3px solid var(--focus-ring, #0b5fff);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -314,6 +380,23 @@ $target-min: 3rem; // Never smaller than this for anything tappable.
   * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    // Without this an endless animation, the listening pulse, would flicker.
+    animation-iteration-count: 1 !important;
+  }
+}
+
+// Every button gives under the finger. `scale`, not `transform`, so it adds to
+// any movement an element already has. The letter card is excluded: it is
+// dragged.
+button:not(.letter-card):not(:disabled):active {
+  scale: 0.96;
+}
+
+// A small lift under a mouse. Movement only, so a pictogram never changes
+// colour. Not on the title: nothing should invite a press on the adult gate.
+@media (hover: hover) {
+  button:not(.letter-card):not(.app__title):not(:disabled):hover {
+    translate: 0 -2px;
   }
 }
 
@@ -362,7 +445,7 @@ $meter-width: clamp(1.5rem, 7vw, 2.25rem);
   border-radius: 50%;
   // Resting: the accent, so the primary control reads as the thing to press.
   // Connecting, listening and error each recolour the ring below.
-  border: 4px solid var(--accent);
+  border: 4px solid var(--accent-strong);
   background: var(--accent-soft);
   box-shadow: var(--shadow);
   color: var(--text-color);
@@ -400,7 +483,7 @@ $meter-width: clamp(1.5rem, 7vw, 2.25rem);
 }
 
 .mic__label--connecting {
-  color: var(--mic-connecting, #9a6700);
+  color: var(--mic-connecting);
 }
 
 .mic__touch-icon {
@@ -410,7 +493,7 @@ $meter-width: clamp(1.5rem, 7vw, 2.25rem);
   z-index: 1;
   width: 55%;
   height: 55%;
-  object-fit: contain;
+  color: var(--accent-text);
   pointer-events: none;
 }
 
@@ -423,22 +506,22 @@ $meter-width: clamp(1.5rem, 7vw, 2.25rem);
 .mic__button--connecting {
   // The ring and the text inside it are the same colour, so the two read as
   // one signal rather than two.
-  border-color: var(--mic-connecting, #9a6700);
+  border-color: var(--mic-connecting);
 }
 
 .mic__button--listening {
-  border-color: var(--mic-live, #1a7f37);
+  border-color: var(--mic-live);
   // Motion as a third channel alongside colour, so the child can tell at a
   // glance that the app is hearing them.
   animation: mic-pulse 1.4s ease-in-out infinite;
 }
 
 .mic__button--error {
-  border-color: var(--mic-error, #b3261e);
+  border-color: var(--mic-error);
 }
 
 @keyframes mic-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--mic-live, #1a7f37); }
+  0%, 100% { box-shadow: 0 0 0 0 var(--mic-live); }
   50%      { box-shadow: 0 0 0 0.9rem transparent; }
 }
 
@@ -454,7 +537,7 @@ $meter-width: clamp(1.5rem, 7vw, 2.25rem);
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
-  color: var(--mic-error, #b3261e);
+  color: var(--mic-error);
 }
 
 .mic__interim {
@@ -583,64 +666,87 @@ $meter-width: clamp(1.5rem, 7vw, 2.25rem);
   }
 }
 
-// Header buttons: game, letters, language.
+// Header buttons: sections and language.
 //
-// One rule for all three so they can never drift apart. An icon over a short
+// One rule for all of them so they can never drift apart. An icon over a short
 // caption: the caption is for the adult and for a child who is starting to
-// read, and the icon is what the child learns to aim at. Rounded, raised, plain.
+// read, and the icon and colour are what the child learns to aim at.
 
 .game-mode-toggle,
 .language-toggle {
-  flex-shrink: 0;
+  --tone: var(--text-color);
+  --tone-soft: var(--surface);
+
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.25rem;
   min-width: 3.5rem;
-  min-height: $target-min;
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.75rem;
-  background: var(--surface);
-  border: 2px solid var(--surface-border);
-  box-shadow: var(--shadow);
-  color: var(--text-color);
+  min-height: 4rem;
+  padding: 0.4rem 0.25rem;
+  border-radius: 1.25rem;
+  background: var(--tone-soft);
+  border: 2px solid transparent;
+  color: var(--tone);
   cursor: pointer;
 
-  // Colour plus a visible mark: the caption goes bold and the border thickens.
-  &.is-active {
-    background: var(--turn-toggle-active-bg);
-    border-color: var(--turn-toggle-active-border);
+  svg {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}
 
-    .header-toggle__caption {
-      font-weight: 800;
-    }
+.language-toggle {
+  border-color: var(--surface-border);
+  min-width: 4.5rem;
+}
+
+.game-mode-toggle--game {
+  --tone: var(--game);
+  --tone-soft: var(--game-soft);
+}
+
+.game-mode-toggle--letters {
+  --tone: var(--letters);
+  --tone-soft: var(--letters-soft);
+}
+
+.game-mode-toggle--favorites {
+  --tone: var(--favorites);
+  --tone-soft: var(--favorites-soft);
+}
+
+.game-mode-toggle--stories {
+  --tone: var(--stories);
+  --tone-soft: var(--stories-soft);
+}
+
+// Colour plus a visible mark: the button fills, gains a ring and the caption
+// goes heavier.
+.game-mode-toggle.is-active {
+  background: var(--tone);
+  color: var(--surface);
+  box-shadow: 0 0 0 3px var(--bg-color), 0 0 0 6px var(--tone);
+
+  .header-toggle__caption {
+    font-weight: 900;
   }
 }
 
 .header-toggle__caption {
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 800;
   line-height: 1;
   white-space: nowrap;
 }
 
 .language-toggle__flag {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 50%;
   object-fit: cover;
   pointer-events: none;
-}
-
-@media (max-width: 30rem) {
-  .app__header {
-    gap: 0.5rem;
-  }
-
-  .app__header-controls {
-    gap: 0.4rem;
-  }
 }
 
 .game-mode {
@@ -669,8 +775,8 @@ $meter-width: clamp(1.5rem, 7vw, 2.25rem);
   min-width: $target-min;
   padding: 0.5rem 1.25rem;
   font-size: 1.1rem;
-  font-weight: 600;
-  border-radius: 0.75rem;
+  font-weight: 800;
+  border-radius: 999px;
   border: 2px solid var(--surface-border);
   background: var(--surface);
   color: var(--text-color);
@@ -741,13 +847,13 @@ $card-side: 4.5rem;
   min-height: 5rem;
   padding: 0.25rem;
   font-size: 1.75rem;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1.1;
-  border-radius: 1rem;
-  background: var(--surface);
-  border: 2px solid var(--surface-border);
+  border-radius: 1.25rem;
+  background: var(--letters-soft);
+  border: 2px solid transparent;
   box-shadow: var(--shadow);
-  color: var(--text-color);
+  color: var(--letters);
   cursor: pointer;
 }
 
@@ -778,11 +884,12 @@ $card-side: 4.5rem;
   min-height: $target-min;
   padding: 0.25rem 1rem 0.25rem 0.5rem;
   font-size: 1rem;
-  border-radius: 0.75rem;
+  border-radius: 999px;
   background: var(--surface);
   border: 2px solid var(--surface-border);
   box-shadow: var(--shadow);
   color: var(--text-color);
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -822,7 +929,8 @@ $card-side: 4.5rem;
     font-weight: 700;
 
     &::before {
-      content: "\2713\00a0";
+      @include tick;
+      margin-right: 0.35em;
     }
   }
 }
@@ -874,14 +982,26 @@ $card-side: 4.5rem;
 }
 
 // The card itself. Square, sized to whichever runs out first: the width left
-// beside the two side columns, or the height left under the header.
-.letter-card {
+// beside the two side columns, or the height left under the header. The slot
+// carries the size, so the card flying off can sit exactly on top of it.
+.letter-cards__slot {
+  position: relative;
+  display: block;
   flex: 0 1 auto;
-  width: min(calc(100vw - 2 * #{$card-side} - 3rem), 58vh, 28rem);
+  // The height left after the header, filters and rating buttons, so a tablet
+  // held sideways never has to scroll to reach them.
+  $card-height: max(14rem, min(52vh, 100vh - 28.5rem));
+
+  width: min(calc(100vw - 2 * #{$card-side} - 3rem), #{$card-height}, 28rem);
 
   @media (max-width: 40rem) {
-    width: min(calc(100vw - #{$card-side} - 2.75rem), 58vh);
+    width: min(calc(100vw - #{$card-side} - 2.75rem), 52vh);
   }
+}
+
+.letter-card {
+  display: block;
+  width: 100%;
   aspect-ratio: 1;
   max-width: 100%;
   padding: 0;
@@ -911,29 +1031,121 @@ $card-side: 4.5rem;
 .letter-card__hint {
   position: absolute;
   top: 50%;
-  width: 4rem;
-  height: 4rem;
-  margin-top: -2rem;
+  width: 3rem;
+  height: 3rem;
+  margin-top: -1.5rem;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
   z-index: 1;
-  opacity: 0;
   border: 3px solid var(--turn-toggle-border);
   background: var(--turn-toggle-bg);
   color: var(--text-color);
 }
 
 .letter-card__hint--known {
-  right: 1rem;
+  right: -0.75rem;
   border-color: var(--turn-toggle-active-border);
   background: var(--turn-toggle-active-bg);
 }
 
 .letter-card__hint--again {
-  left: 1rem;
+  left: -0.75rem;
+}
+
+// While dragging, the mark being chosen moves to the top middle of the card.
+// Left on its edge it would slide off a phone screen with the card.
+.letter-card__hint.is-leading {
+  top: 0.75rem;
+  left: 50%;
+  right: auto;
+  width: 5rem;
+  height: 5rem;
+  margin: 0 0 0 -2.5rem;
+}
+
+// The rated card leaving: it slides off the side its rating belongs to,
+// carrying the mark, and the next card is already underneath.
+.letter-cards__leaving {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1.25rem;
+  border: 3px solid var(--card-border);
+  background: var(--picto-bg);
+  color: var(--card-text);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  z-index: 2;
+  animation: card-leave 0.45s ease-in forwards;
+
+  img {
+    width: 88%;
+    height: 88%;
+    object-fit: contain;
+  }
+}
+
+.letter-cards__leaving--known {
+  --to: 120vw;
+  --turn: 14deg;
+}
+
+.letter-cards__leaving--again {
+  --to: -120vw;
+  --turn: -14deg;
+}
+
+.letter-cards__leaving-word {
+  font-size: clamp(2rem, 9vmin, 4rem);
+}
+
+.letter-cards__leaving-mark {
+  position: absolute;
+  top: 0.75rem;
+  width: 5rem;
+  height: 5rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--turn-toggle-border);
+  background: var(--turn-toggle-bg);
+  color: var(--text-color);
+}
+
+@keyframes card-leave {
+  from { transform: translateX(var(--from, 0)); opacity: 1; }
+  to   { transform: translateX(var(--to)) rotate(var(--turn)); opacity: 0.4; }
+}
+
+.letter-cards__rating {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  width: 100%;
+}
+
+.letter-cards__rate {
+  flex: 0 1 11rem;
+  min-height: 5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  border: 3px solid var(--turn-toggle-border);
+  box-shadow: var(--shadow);
+  color: var(--text-color);
+  cursor: pointer;
 }
 
 .letter-card__inner {
@@ -986,7 +1198,7 @@ $card-side: 4.5rem;
   height: 80%;
   border: 3px dashed var(--picto-placeholder-border);
   border-radius: 0.75rem;
-  color: #595959;
+  color: var(--on-picto-muted);
   font-size: 5rem;
 }
 
@@ -994,16 +1206,17 @@ $card-side: 4.5rem;
   width: 80%;
   height: 80%;
   border-radius: 0.75rem;
-  background: #f0f0f0;
+  background: var(--picto-loading);
 }
 
 .letter-card__letter {
   font-size: clamp(4rem, 24vmin, 10rem);
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1;
 }
 
 .letter-card__word {
+  font-weight: 800;
   font-size: clamp(2rem, 9vmin, 4rem);
   line-height: 1.1;
 }
@@ -1016,8 +1229,8 @@ $card-side: 4.5rem;
 }
 
 .letter-cards__arrow {
-  width: 5rem;
-  height: 5rem;
+  width: $target-min;
+  height: $target-min;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -1026,6 +1239,11 @@ $card-side: 4.5rem;
   border: 3px solid var(--turn-toggle-border);
   color: var(--text-color);
   cursor: pointer;
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 }
 
 .letter-cards__count {
@@ -1057,7 +1275,7 @@ $card-side: 4.5rem;
 .adult-panel__backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1068,55 +1286,99 @@ $card-side: 4.5rem;
 .adult-panel {
   background: var(--bg-color);
   color: var(--text-color);
-  border-radius: 0.75rem;
-  padding: 1.5rem;
-  max-width: 26rem;
+  border-radius: 1.5rem;
+  padding: 1.25rem;
+  max-width: 28rem;
   width: 100%;
   max-height: 90vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  border: 2px solid var(--input-border, #767676);
+  border: 2px solid var(--surface-border);
+  box-shadow: var(--shadow-raised);
 }
 
 .adult-panel__title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.5rem;
+  font-weight: 900;
 }
 
 .adult-panel__group {
-  border: 1px solid var(--surface-border);
-  border-radius: 0.75rem;
+  border: 2px solid var(--surface-border);
+  border-radius: 1.25rem;
   background: var(--surface);
   padding: 0.75rem;
   margin: 0;
 
   legend {
-    font-size: 0.9rem;
+    font-size: 1rem;
+    font-weight: 800;
     padding: 0 0.35rem;
     float: none;
     width: auto;
   }
 
   button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
     min-height: 2.75rem;
     padding: 0.5rem 1rem;
-    border-radius: 0.4rem;
+    border-radius: 999px;
+    border: 2px solid var(--input-border);
+    background: var(--surface);
+    color: var(--text-color);
+    font-weight: 700;
     cursor: pointer;
+
+    &:disabled {
+      border-color: var(--surface-border);
+      color: var(--text-muted);
+      cursor: default;
+    }
   }
+}
+
+// A small sample of each look, beside its name.
+.look-swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--input-border);
+}
+
+.look-swatch--warm {
+  background: conic-gradient(#ff7d47 0 33%, #fff3e2 33% 66%, #0b6b63 66%);
+}
+
+.look-swatch--calm {
+  background: conic-gradient(#a6cbe4 0 33%, #ecf4f6 33% 66%, #33604a 66%);
 }
 
 .adult-panel__row {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
+
+  & + & {
+    margin-top: 0.75rem;
+  }
 }
 
+// Filled and ticked: colour is never the only mark.
 .adult-panel__group button.is-active {
-  outline: 3px solid var(--focus-ring, #0b5fff);
-  outline-offset: 1px;
-  font-weight: 700;
+  background: var(--turn-toggle-active-bg);
+  border-color: var(--turn-toggle-active-border);
+  border-width: 3px;
+  font-weight: 900;
+
+  &::after {
+    @include tick;
+  }
 }
 
 // Reading-tier radios. An adult surface, so text-led: the tier name carries the
@@ -1137,7 +1399,7 @@ $card-side: 4.5rem;
   }
 
   input:focus-visible {
-    outline: 3px solid var(--focus-ring, #0b5fff);
+    outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
   }
 }
@@ -1154,8 +1416,13 @@ $card-side: 4.5rem;
 }
 
 .adult-panel__close {
-  min-height: 2.75rem;
-  border-radius: 0.4rem;
+  min-height: $target-min;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -1192,18 +1459,27 @@ button.app__title {
   display: flex;
 }
 
-// Fills the header's height, so the word is as tall as the buttons beside it.
 .app__title-wrap {
-  display: flex;
+  grid-area: title;
+  justify-self: start;
+}
+
+button.app__title {
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+}
+
+.app__mark {
+  width: 3rem;
+  height: 3rem;
 }
 
 .app__wordmark {
-  width: 8rem;
-  max-height: 4.5rem;
-  fill: currentColor;
-  font-size: 138px; // cap height lands near the top of the 100-high viewBox
-  font-weight: 800;
-  font-family: inherit;
+  font-size: 2rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 // The fix dialog and the correction list.
@@ -1236,7 +1512,7 @@ button.app__title {
 .fix-word__backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1247,8 +1523,9 @@ button.app__title {
 .fix-word {
   background: var(--bg-color);
   color: var(--text-color);
-  border: 2px solid var(--input-border, #767676);
-  border-radius: 0.75rem;
+  border: 2px solid var(--surface-border);
+  box-shadow: var(--shadow-raised);
+  border-radius: 1.5rem;
   padding: 1.5rem;
   width: 100%;
   max-width: 32rem;
@@ -1290,7 +1567,7 @@ button.app__title {
   width: 4.5rem;
   height: 4.5rem;
   object-fit: contain;
-  background: var(--picto-bg, #fff);
+  background: var(--picto-bg);
   border-radius: 0.5rem;
 }
 
@@ -1315,7 +1592,7 @@ button.app__title {
   font-size: 1.1rem;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
-  border: 2px solid var(--input-border, #767676);
+  border: 2px solid var(--input-border);
   background: var(--bg-color);
   color: var(--text-color);
 }
@@ -1326,10 +1603,11 @@ button.app__title {
   min-height: $target-min;
   font-size: 1rem;
   padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  border: 2px solid var(--input-border, #767676);
-  background: var(--bg-color);
+  border-radius: 999px;
+  border: 2px solid var(--input-border);
+  background: var(--surface);
   color: var(--text-color);
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -1357,7 +1635,7 @@ button.app__title {
   padding: 0.25rem;
   border: 2px solid transparent;
   border-radius: 0.5rem;
-  background: var(--picto-bg, #fff);
+  background: var(--picto-bg);
   cursor: pointer;
 
   img {
@@ -1413,11 +1691,25 @@ button.app__title {
     grid-row: 1 / span 2;
     min-height: $target-min;
     padding: 0.25rem 0.75rem;
-    border-radius: 0.5rem;
-    border: 2px solid var(--input-border, #767676);
-    background: var(--bg-color);
+    border-radius: 999px;
+    border: 2px solid var(--input-border);
+    background: var(--surface);
     color: var(--text-color);
     cursor: pointer;
+  }
+}
+
+// Rows with no picture: adults and favourites.
+.adult-panel__correction--plain {
+  grid-template-columns: 1fr auto;
+
+  .adult-panel__correction-word,
+  .adult-panel__correction-kind {
+    grid-column: 1;
+  }
+
+  button {
+    grid-column: 2;
   }
 }
 
@@ -1448,7 +1740,7 @@ button.app__title {
   font-size: 0.85rem;
   padding: 0.5rem;
   border-radius: 0.5rem;
-  border: 2px solid var(--input-border, #767676);
+  border: 2px solid var(--input-border);
   background: var(--bg-color);
   color: var(--text-color);
 }
@@ -1456,13 +1748,27 @@ button.app__title {
 // Adult panel: the children list and the add row.
 .adult-panel__child {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+
+  input[type="radio"] {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .adult-panel__text,
+  .adult-panel__select {
+    flex: 1 1 8rem;
+    width: auto;
+    margin: 0;
+  }
 }
 
-.adult-panel__child-age {
-  color: var(--text-muted);
+.adult-panel__child-progress {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .adult-panel__child-add {
@@ -1508,9 +1814,9 @@ button.app__title {
   cursor: pointer;
 
   &.is-saved {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
+    background: var(--favorites-soft);
+    border-color: var(--favorites);
+    color: var(--favorites);
   }
 
   &:disabled {
@@ -1542,11 +1848,9 @@ button.app__title {
 
 .favorites__heading {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: var(--favorites);
 }
 
 .favorites__list {
@@ -1634,12 +1938,207 @@ button.app__title {
   }
 }
 
-.favorites__empty-art {
-  width: 12rem;
-  max-width: 80%;
-  height: auto;
-}
-
 .favorites__hint {
   font-size: 0.9rem;
+}
+
+// Stories
+//
+// A reading surface for the adult, with the practised words as pictograms the
+// child can tap alongside.
+
+.stories {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+
+  h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+  }
+}
+
+.stories__themes,
+.stories__list,
+.stories__pictos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stories__themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.stories__theme,
+.stories__item,
+.stories__back,
+.stories__remove,
+.stories__create {
+  min-height: $target-min;
+  border-radius: 1rem;
+  border: 2px solid var(--surface-border);
+  background: var(--surface);
+  color: var(--text-color);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.stories__theme {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+
+  img,
+  .stories__theme-blank {
+    width: 4rem;
+    height: 4rem;
+    background: var(--picto-bg);
+    border-radius: 0.5rem;
+    pointer-events: none;
+  }
+
+  // Colour plus weight and a thicker border, never colour alone.
+  &.is-active {
+    border: 4px solid var(--stories);
+    background: var(--stories-soft);
+    font-weight: 900;
+  }
+}
+
+.stories__lengths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.stories__create {
+  width: 100%;
+  min-height: 4rem;
+  font-weight: 700;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.stories__note {
+  margin: 0 0 0.75rem;
+  color: var(--text-muted);
+}
+
+.stories__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.stories__item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  font-weight: 700;
+
+  small {
+    flex-shrink: 0;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+}
+
+.stories__back,
+.stories__remove,
+.stories__create {
+  border-radius: 999px;
+  font-weight: 800;
+}
+
+.stories__back,
+.stories__remove {
+  align-self: flex-start;
+  padding: 0.5rem 1rem;
+}
+
+.stories__title {
+  margin: 0;
+  font-weight: 900;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.stories__paragraph p {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.7;
+}
+
+// Weight and underline, so the practised words stand out without colour.
+.stories__word {
+  text-decoration: underline;
+  text-decoration-thickness: 0.15em;
+  text-underline-offset: 0.2em;
+}
+
+.stories__pictos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 0.85rem;
+  }
+}
+
+.stories__picto {
+  width: 5rem;
+  height: 5rem;
+  padding: 0.25rem;
+  border-radius: 1rem;
+  border: 2px solid var(--card-border);
+  background: var(--picto-bg);
+  color: var(--card-text);
+  font-size: 2rem;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  &.is-speaking {
+    box-shadow: 0 0 0 5px var(--speak-ring);
+  }
+}
+
+.adult-panel__google {
+  min-height: $target-min;
+  color-scheme: light;
 }
