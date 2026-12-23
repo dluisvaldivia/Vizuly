@@ -311,11 +311,30 @@ export async function signIn(credential) {
   return session;
 }
 
-/** Stops syncing on this device. What is saved here stays here. */
+/** Everything the account owns on this device, gone. Device settings and the word cache stay. */
+function clearAccountData() {
+  try {
+    const doomed = ['vizuly.children.v1', 'vizuly.ratings.v1', 'vizuly.favorites.v1', 'vizuly.stories.v1', STATE_KEY];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(CORRECTION_PREFIX)) doomed.push(key);
+    }
+    for (const key of doomed) localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable. Nothing was saved to clear.
+  }
+}
+
+/**
+ * Sign out and wipe the account's data from this device. Signing in again
+ * downloads it all back. If what is here cannot be sent first (offline), this
+ * throws and changes nothing, so an unsynced change is never lost.
+ */
 export async function signOut() {
-  await send().catch(() => {});
+  await send();
   await call('POST', '/auth/signout').catch(() => {});
   write(SESSION_KEY, null);
+  clearAccountData();
 }
 
 export const getFamily = () => call('GET', '/family');
@@ -330,3 +349,34 @@ export async function deleteFamilyData() {
 }
 
 export const requestStory = (request) => call('POST', '/story', request);
+
+let voice = null;
+
+/** The microphone needs only the Worker's address, not an account. */
+export function voiceAvailable() {
+  return API !== '';
+}
+
+/**
+ * A short-lived Deepgram token for the microphone and word recordings, or ''
+ * with no Worker configured. Shared between callers and reused until a minute
+ * before it expires, so a strip of new words asks once.
+ */
+export async function voiceToken() {
+  if (!voiceAvailable()) return '';
+  if (!voice || Date.now() >= voice.until) {
+    const next = { until: Infinity };
+    next.value = call('POST', '/voice-token').then(
+      ({ token, expiresIn }) => {
+        next.until = Date.now() + (expiresIn - 60) * 1000;
+        return token;
+      },
+      (error) => {
+        next.until = 0;
+        throw error;
+      },
+    );
+    voice = next;
+  }
+  return voice.value;
+}

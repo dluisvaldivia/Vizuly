@@ -1944,8 +1944,7 @@ button.app__title {
 
 // Stories
 //
-// A reading surface for the adult, with the practised words as pictograms the
-// child can tap alongside.
+// A reading surface for the adult, with each practised word under its pictogram.
 
 .stories {
   display: flex;
@@ -1962,8 +1961,7 @@ button.app__title {
 }
 
 .stories__themes,
-.stories__list,
-.stories__pictos {
+.stories__list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2022,6 +2020,7 @@ button.app__title {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  margin-bottom: 1rem;
 }
 
 .stories__create {
@@ -2086,10 +2085,24 @@ button.app__title {
   text-wrap: balance;
 }
 
-.stories__paragraph p {
-  margin: 0 0 0.5rem;
-  font-size: 1.25rem;
-  line-height: 1.7;
+// One sentence. Words are flex items so that one with a pictogram can stand
+// taller than its neighbours while all the text stays on the same line.
+.stories__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 0.4em;
+  row-gap: 0.5rem;
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.5;
+}
+
+.stories__unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 // Weight and underline, so the practised words stand out without colour.
@@ -2099,22 +2112,9 @@ button.app__title {
   text-underline-offset: 0.2em;
 }
 
-.stories__pictos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-
-  li {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    font-size: 0.85rem;
-  }
-}
-
 .stories__picto {
-  width: 5rem;
-  height: 5rem;
+  width: 4rem;
+  height: 4rem;
   padding: 0.25rem;
   border-radius: 1rem;
   border: 2px solid var(--card-border);
@@ -2135,6 +2135,12 @@ button.app__title {
 
   &.is-speaking {
     box-shadow: 0 0 0 5px var(--speak-ring);
+  }
+
+  &--miss {
+    border: 3px dashed var(--picto-placeholder-border);
+    background: transparent;
+    color: var(--picto-placeholder-text);
   }
 }
 

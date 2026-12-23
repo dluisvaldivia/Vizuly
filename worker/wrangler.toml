@@ -22,3 +22,4 @@ enabled = true
 #   npx wrangler secret put GOOGLE_CLIENT_ID
 #   npx wrangler secret put ALLOWED_EMAILS
 #   npx wrangler secret put GROQ_API_KEY
+#   npx wrangler secret put DEEPGRAM_API_KEY

@@ -61,6 +61,7 @@ export default function LetterCards({
       back: 'Letras',
       backName: 'Volver a elegir letra',
       prev: 'Carta anterior',
+      next: 'Carta siguiente',
       say: 'Decir',
       all: 'Todas',
       syllableGroup: 'Sílabas',
@@ -79,6 +80,7 @@ export default function LetterCards({
       back: 'Letters',
       backName: 'Back to choosing a letter',
       prev: 'Previous card',
+      next: 'Next card',
       say: 'Say',
       all: 'All',
       syllableGroup: 'Syllables',
@@ -158,6 +160,14 @@ export default function LetterCards({
 
   function back() {
     setStored(goBack(queue));
+    setFlipped(false);
+    setLastAction('');
+    setLeaving(null);
+  }
+
+  /** The next card with no rating at all: the card goes to the back of the deck. */
+  function skip() {
+    setStored(advance(queue, 1));
     setFlipped(false);
     setLastAction('');
     setLeaving(null);
@@ -369,6 +379,17 @@ export default function LetterCards({
             <span className="letter-cards__count">
               {drawn + 1} {labels.of} {entries.length}
             </span>
+            <button
+              type="button"
+              className="letter-cards__arrow"
+              onClick={skip}
+              disabled={queue.list.length < 2}
+              aria-label={labels.next}
+            >
+              <svg viewBox="0 0 24 24" width="1.5rem" height="1.5rem" aria-hidden="true" focusable="false">
+                <path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
           </div>
         </>
       ) : (

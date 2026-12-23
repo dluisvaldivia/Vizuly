@@ -30,7 +30,7 @@ portfolio piece second.** When a choice is between "works every single time" and
 | Child UI, styling, accessibility | `.claude/rules/UI-ACCESSIBILITY.md` |
 | Scope, build order, v2, deploy | `.claude/rules/ROADMAP.md` |
 | Resolution engine | `src/aac/CLAUDE.md` |
-| Deepgram and the API key | `src/speech/CLAUDE.md` |
+| Deepgram and voice tokens | `src/speech/CLAUDE.md` |
 | Letter deck vocabulary, how to add a word | `docs/mazos-vocabulario.md` |
 | Family accounts, sync and stories (Worker) | `worker/README.md` |
 | Looks, colour tokens, type, logo | `DESIGN.md` |
@@ -58,8 +58,8 @@ portfolio piece second.** When a choice is between "works every single time" and
   file. Sizes 300, 500, 2500 only.
 - **Tapping a pictogram says the word out loud**, whole and then syllable by syllable, from
   clips generated ahead of time. A long press still opens the fix dialog and never speaks.
-- **Deepgram has no spending cap of any kind**, so the only limit is `DAILY_LIMIT` in
-  `voiceBudget.ts`, and it is per browser on a public site. Do not raise it casually, and do
+- **Deepgram has no spending cap of any kind**, so the only limit on recordings is
+  `DAILY_LIMIT` in `voiceBudget.ts`, and it is per browser. Do not raise it casually, and do
   not hook `npm run voices` into `npm run build`: CI would need the key and would bill on
   every push.
 - **A word is recorded when it appears in the strip, not when it is tapped.** Aura takes 0.8
@@ -91,7 +91,7 @@ portfolio piece second.** When a choice is between "works every single time" and
   8299, "calzado que resguarda el pie". Identical labels, different drawings: to judge a
   symbol you have to look at it.
 
-- **Automated browser tests spend Deepgram credit** unless they block `api.deepgram.com`:
+- **Automated browser tests can spend Deepgram credit** unless they block `api.deepgram.com`:
   recording new words is on by default and every fresh browser has a fresh daily limit.
 
 ## Profiles, age bands and ratings
@@ -115,17 +115,47 @@ portfolio piece second.** When a choice is between "works every single time" and
 ## Family accounts, sync and stories
 
 - Optional and additive. Unset `VITE_SYNC_URL` or `VITE_GOOGLE_CLIENT_ID` and there is no
-  sync and no account UI. A dead Worker costs sync and new stories, never the strip.
+  sync or account UI. The microphone and new recordings need `VITE_SYNC_URL` only, and no
+  sign-in. A dead Worker costs sync, new stories, the microphone and new recordings, never
+  typing or the strip.
 - Sign-in is closed: only `ALLOWED_EMAILS` and people they invite. Keep it that way.
 - Sync is one record per child, rating, favourites list, correction and story, so two devices
   never overwrite each other's swipes. A deletion is a record too.
 - Children's names are stored in the family's D1 database. They are never sent to the story
   model.
-- Stories are written by `openai/gpt-oss-20b` on Groq (`worker/src/story.js`), on the free
+- Stories are written by `openai/gpt-oss-120b` on Groq (`worker/src/story.js`), on the free
   plan. The request carries no free text, the Worker checks every word against its own
   vocabulary and holds the daily limits, and the app needs a long press to ask.
-- `gpt-oss-120b` was tried and wrote far too little. The small model also runs short at times:
-  the prompt asks for a paragraph count because a word count alone was ignored.
+- A story is one short sentence per line, in three sizes (`STORY_SIZES`). Making sense comes
+  first: only 1, 2 or 3 words to reinforce are compulsory, the other practice words are used
+  if they fit. The model may use any simple word: there is no word list, because "never use
+  another noun" produced word salad. The prompt carries an example story, and the hero's name
+  comes from a fixed list in `worker/src/storyHeroes.json` (the model once named one "Mira",
+  like the verb).
+- The Worker asks once more only if a word to reinforce is missing, and tells the adult which.
+  Nothing checks for sense automatically: read real stories after any prompt change.
+- The model writes a `plan` (the steps, or one line per episode) and `names` (one name per
+  character and thing) before the story, and the Worker throws both away. Without the plan
+  plots drifted; without names a cup became a glass mid-story. A plan line once leaked in
+  as line one, so a line equal to a plan step is dropped.
+- A short or medium story is 2 or 4 episodes of about ten sentences, each with its own want,
+  problem and fix (`STORY_SIZES.parts`). One plot stretched to 22 or 40 sentences filled up
+  with drift, and the drift is where it stopped making sense.
+- Things only do what they really do. A practice word that does not fit the theme comes in
+  an ordinary way: shoes under the sea were once used to open a starfish.
+- `reasoning_effort: "high"` was tried and rejected: Groq's JSON check failed on most
+  attempts, a short story took up to 6,700 tokens against the 8K a minute, and it was not
+  better. Stay on medium.
+- A required word's count is a target, not a quota: forcing it in made nonsense ("she gives
+  her third fork to the rabbit"). At most two optional words, because the model otherwise
+  used all of them, fitting or not.
+- Present tense always, past and future optional, each used only where it makes sense in time.
+  "One sentence in four in the past" made the model switch at random. Future is "va a" plus
+  the verb.
+- Pictures sit above the practised words only, never every word: arbitrary words have no
+  checked symbol.
+- `gpt-oss-20b` wrote Spanish that made no sense. The 120b model once wrote too little, which
+  no longer matters now that stories are short.
 - After editing a letter deck, run `node scripts/story-vocabulary.mjs` and redeploy the
   Worker. A test fails if the two drift apart.
 - Never put the Google client id, the email list or an API key in a committed file.
@@ -134,17 +164,17 @@ portfolio piece second.** When a choice is between "works every single time" and
 
 | Name | Where it goes |
 |---|---|
-| `VITE_DEEPGRAM_API_KEY` | `.env` and GitHub repository secrets |
 | `VITE_SYNC_URL` | `.env` and GitHub repository secrets |
 | `VITE_GOOGLE_CLIENT_ID` | `.env` and GitHub repository secrets |
-| `GOOGLE_CLIENT_ID`, `ALLOWED_EMAILS`, `GROQ_API_KEY` | `wrangler secret put`, run inside `worker/` |
+| `GOOGLE_CLIENT_ID`, `ALLOWED_EMAILS`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY` | `wrangler secret put`, run inside `worker/` |
 
 - A push to `main` publishes the app. The Worker is separate: `npx wrangler deploy` inside
   `worker/`, after any change there or to a letter deck.
-- Everything starting with `VITE_` is copied as plain text into the published JavaScript. For
-  the Deepgram key that is a real exposure and the main open problem: the fix is for the
-  Worker to hold it and hand signed-in adults a short-lived token, at the price of speech
-  needing sign-in.
+- Everything starting with `VITE_` is copied as plain text into the published JavaScript, so
+  no API key goes there. The Worker holds the Deepgram key and hands out 10 minute tokens.
+- **Voice tokens need no sign-in, on purpose:** speech is for everybody for now. The origin
+  check only stops other websites, not a script, and Deepgram has no spending cap. Requiring
+  sign-in is the way to close that.
 - Google sign-in works on `localhost:5173`, `localhost:5174` and the Pages site only.
 
 ## Looks
@@ -161,7 +191,7 @@ at or words said. The word to pictogram cache and the device settings are not sy
 ## Not yet confirmed on real use
 
 A story created from the app by a signed-in adult, sync onto a second real device, a real
-tablet and a real microphone.
+tablet, a real microphone, and speech and recording with a real voice token.
 
 ## Commands
 

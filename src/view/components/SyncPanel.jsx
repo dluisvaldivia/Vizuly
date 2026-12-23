@@ -109,6 +109,14 @@ export default function SyncPanel({ lang, session, onSessionChange }) {
       });
   }
 
+  /** Sign out, then reload so no wiped data lingers in memory or gets saved back. */
+  function signOutAndReset() {
+    setStatus(t.working);
+    signOut()
+      .then(() => window.location.reload())
+      .catch((error) => setStatus(message(error)));
+  }
+
   function submit(event) {
     event.preventDefault();
     change(inviteAdult(email));
@@ -170,7 +178,7 @@ export default function SyncPanel({ lang, session, onSessionChange }) {
           ) : null}
 
           <div className="adult-panel__row">
-            <button type="button" onClick={() => change(signOut())}>
+            <button type="button" onClick={() => signOutAndReset()}>
               {t.signOut}
             </button>
             {family?.admin ? (

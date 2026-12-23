@@ -14,9 +14,10 @@
  *   DELETE /family/data                          (admin) removes the whole family
  *   GET    /sync?since=N                         -> { rev, records: [{ key, value }] }
  *   PUT    /sync           { changes }           -> { rev }
+ *   POST   /voice-token    (no sign in)          -> { token, expiresIn }
  *   POST   /story          { ... }               -> { title, paragraphs, missing }
  *
- * Secrets: GOOGLE_CLIENT_ID, ALLOWED_EMAILS, GROQ_API_KEY. With none set
+ * Secrets: GOOGLE_CLIENT_ID, ALLOWED_EMAILS, GROQ_API_KEY, DEEPGRAM_API_KEY. With none set
  * nobody can sign in, which is the right way for this to fail.
  *
  * Nothing here is load-bearing. The app works from its own storage and a dead
@@ -180,6 +181,27 @@ async function deleteFamily(env, user) {
   ]);
 }
 
+/**
+ * A short-lived Deepgram token, so the API key never leaves the Worker. It
+ * allows speech only, not account management. Ten minutes, and the app only
+ * needs it valid while it opens a connection.
+ */
+async function voiceToken(env) {
+  if (!env.DEEPGRAM_API_KEY) throw new HttpError(503, 'voice_not_configured');
+  const response = await fetch('https://api.deepgram.com/v1/auth/grant', {
+    method: 'POST',
+    headers: { authorization: `Token ${env.DEEPGRAM_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ttl_seconds: 600 }),
+  });
+  if (!response.ok) {
+    // 403 here means the key lacks the Member role. Visible in wrangler tail.
+    console.error('voice token error', response.status, await response.text());
+    throw new HttpError(502, 'voice_unavailable');
+  }
+  const { access_token: token, expires_in: expiresIn } = await response.json();
+  return { token, expiresIn };
+}
+
 async function pull(env, user, url) {
   const since = Number(url.searchParams.get('since') ?? 0);
   if (!Number.isInteger(since) || since < 0) throw new HttpError(400, 'bad_since');
@@ -227,6 +249,11 @@ async function push(env, user, request) {
 async function route(env, request, url, origin) {
   const at = `${request.method} ${url.pathname}`;
   if (at === 'POST /auth/google') return signIn(env, request);
+  // The microphone and word recordings are for everyone, so no session here.
+  if (at === 'POST /voice-token') {
+    if (!origin) throw new HttpError(403, 'origin_not_allowed');
+    return voiceToken(env);
+  }
 
   const user = await session(env, request);
   switch (at) {

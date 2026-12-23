@@ -34,12 +34,11 @@ jobs:
       - run: npx vitest run
 
       # VITE_ vars are inlined into the bundle at build time, so these values
-      # end up publicly readable in the deployed JS. The secrets keep them out
-      # of the repo, not out of the bundle. Proxying Deepgram is v2.
-      # Without the last two, the published app has no sign in and no stories.
+      # end up publicly readable in the deployed JS. Never put an API key here:
+      # keys live in the Worker. Without these two, the published app has no
+      # sign in, microphone or stories.
       - run: npm run build
         env:
-          VITE_DEEPGRAM_API_KEY: ${{ secrets.VITE_DEEPGRAM_API_KEY }}
           VITE_SYNC_URL: ${{ secrets.VITE_SYNC_URL }}
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
 

@@ -103,18 +103,13 @@ npm run dev
 Open the URL Vite prints (the app is served under `/Vizuly/`). Typing and pictograms need no
 configuration at all.
 
-To enable the microphone, add a Deepgram key to a `.env` file:
+The microphone, family accounts and stories need the Worker (see
+[worker/README.md](worker/README.md)). Put its address in `.env` as `VITE_SYNC_URL`: that is
+enough for the microphone, with no sign-in. Accounts and stories also need
+`VITE_GOOGLE_CLIENT_ID`.
 
-```
-VITE_DEEPGRAM_API_KEY=your_key_here
-```
-
-To try family accounts and stories, also set `VITE_SYNC_URL` (your Worker's address) and
-`VITE_GOOGLE_CLIENT_ID`. Without both, the app shows no account controls at all.
-
-Never commit that file. Vite inlines `VITE_` variables into the built bundle, so a deployed
-build publishes the key: keep a usage limit on the Deepgram project and rotate the key
-periodically.
+The Deepgram key is a Worker secret, never a `VITE_` variable: Vite inlines those into the
+built bundle. Never commit `.env`.
 
 ## Commands
 
@@ -137,7 +132,7 @@ Deeper notes live next to the code:
 - [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md): who it is for and how it looks
 - [worker/README.md](worker/README.md): accounts, sync and stories on Cloudflare
 - [src/aac/CLAUDE.md](src/aac/CLAUDE.md): the resolution engine
-- [src/speech/CLAUDE.md](src/speech/CLAUDE.md): Deepgram and the API key
+- [src/speech/CLAUDE.md](src/speech/CLAUDE.md): Deepgram and voice tokens
 - [docs/mazos-vocabulario.md](docs/mazos-vocabulario.md): how the letter deck vocabulary is built (in Spanish)
 
 ## Attribution

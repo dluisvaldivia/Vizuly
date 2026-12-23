@@ -13,6 +13,7 @@ import { syllablesForSpeech } from '../aac/syllables';
 import { speechTextFor } from './speechText';
 import { clipKey, getClip, putClip } from './clipStore';
 import { canSpend, spend } from './voiceBudget';
+import { voiceToken } from './voiceAccess';
 import rawManifest from './data/voices.manifest.json';
 
 /** Whole word, or word then syllables. */
@@ -151,8 +152,10 @@ export async function fetchLiveClip(
   lang: Lang,
   mode: ClipMode,
 ): Promise<Blob | null> {
-  const apiKey = import.meta.env.VITE_DEEPGRAM_API_KEY ?? '';
-  if (!apiKey || !canSpend()) return null;
+  if (!canSpend()) return null;
+  const token = await voiceToken();
+  // Checked again: other words may have spent the rest while the token came.
+  if (!token || !canSpend()) return null;
 
   const text = speechTextFor(word, lang, mode === 'syllables');
 
@@ -165,7 +168,7 @@ export async function fetchLiveClip(
       `${SPEAK_URL}?model=${encodeURIComponent(liveModelFor(lang))}&${AUDIO_PARAMS}`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Token ${apiKey}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ text }),
       },
     );
@@ -175,7 +178,7 @@ export async function fetchLiveClip(
     await putClip(clipKey(voiceModel, lang, word, mode), blob);
     return blob;
   } catch {
-    // Offline, blocked, or the key was revoked. The browser voice already
+    // Offline, blocked, or the token was refused. The browser voice already
     // spoke, so there is nothing to recover from here.
     return null;
   }

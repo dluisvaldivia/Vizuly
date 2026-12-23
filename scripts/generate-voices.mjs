@@ -375,7 +375,7 @@ async function main() {
 
   if (!apiKey && !args.dryRun) {
     console.error('No Deepgram key found.');
-    console.error('Set VITE_DEEPGRAM_API_KEY in .env, or run with --dry-run to see the cost.');
+    console.error('Set DEEPGRAM_API_KEY in .env, or run with --dry-run to see the cost.');
     process.exit(1);
   }
 

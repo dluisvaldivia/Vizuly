@@ -24,7 +24,7 @@ export type { Correction, CorrectionEntry } from './corrections';
 export { pictogramImageUrl, searchCandidates } from './arasaac';
 export { exportCorrections } from './corrections';
 export { listDecks, cardWords, cardLetter, orderByScore } from './letterDecks';
-export { pickStoryWords, markWords } from './storyWords';
+export { pickStoryWords, layoutLine, STORY_SIZES } from './storyWords';
 export { default as STORY_THEMES } from './data/storyThemes.json';
 export type { LetterDeck, DeckWord, CardPosition, AgeBand } from './letterDecks';
 export { useWordCards } from './useWordCards';

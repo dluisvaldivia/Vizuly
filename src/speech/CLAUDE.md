@@ -186,15 +186,16 @@ So the adult picks the mic in settings, and the app asks for it every time:
 ## The interface exists for v2
 
 `SpeechSource` wraps a single implementation today. That seam is nearly free and is the
-designated swap point for the v2 server-proxied Deepgram client. Keep it.
+designated swap point for a different speech client. Keep it.
 
 ## Deepgram specifics
 
 - Language params: `es` for Spanish, `en-US` for English.
-- Key is read from `import.meta.env.VITE_DEEPGRAM_API_KEY`.
-- **Browsers cannot set an `Authorization` header on a WebSocket.** The `Authorization: Token`
-  recipe from Deepgram's CLI docs does not port to browser JavaScript. `@deepgram/sdk` is
-  required because it passes the key via the WebSocket subprotocol instead.
+- The app never holds the API key. It asks the Worker for a 10 minute token
+  (`voiceAccess.ts`), and the Worker's `DEEPGRAM_API_KEY` secret needs the Member role.
+- **Browsers cannot set an `Authorization` header on a WebSocket.** The recipe from
+  Deepgram's CLI docs does not port to browser JavaScript. `@deepgram/sdk` is required
+  because it passes the token via the WebSocket subprotocol instead.
 
 ## Failure must be survivable
 
@@ -202,22 +203,17 @@ If Deepgram fails to connect, the key is missing, the mic is denied, or the netw
 **typed input must still work perfectly.** Typed text is a first-class input path, not a
 fallback. Never gate the text input on any speech state, and never couple the two.
 
-## Accepted risk: the key is public
+## Accepted risk: anyone can get a voice token
 
-Vite inlines every `VITE_`-prefixed variable into the built bundle. `npm run deploy`
-therefore publishes the Deepgram key inside public JavaScript on GitHub Pages, where anyone
-can extract and spend it.
+Speech is for everybody for now, signed in or not, by the owner's choice. The key itself is
+safe in the Worker, but someone who finds the address can ask for tokens with a script and
+spend credit, and Deepgram offers no spending cap. Watch the usage page. Requiring sign-in
+on `/voice-token` closes it.
 
-This is a known, accepted tradeoff, re-confirmed by the owner when the site was made public,
-backed by the $200 signup credit and the intention to pull the key if consumption shows up.
-Note that Deepgram offers no spending cap to fall back on, so rotation and watching the usage
-page are the only mitigations. It is the single strongest argument for the v2 server-side
-proxy.
+Shipped voice clips are committed static files and need no token. With no token the app
+keeps speaking, and only the microphone and new recordings disappear.
 
-Voice output does not depend on this key at all: it plays committed static files. If the key
-is ever removed, the app keeps speaking and only the microphone disappears.
-
-**Do not re-open this decision unprompted. Do not commit `.env`.**
+**Do not commit `.env`.**
 
 ## Two silent failures, both verified against the live API
 

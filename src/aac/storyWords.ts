@@ -19,11 +19,16 @@ export interface StoryWords {
   fresh: string[];
 }
 
-const REINFORCE = 6;
-const FAMILIAR = 5;
-const FRESH = 2;
-/** With nothing rated yet, the story is built on this many fresh words. */
-const FRESH_WHEN_UNRATED = 6;
+/** How long a story is, and how many words it practises. */
+export const STORY_SIZES = {
+  // Few words to force: unrelated words that must all appear make nonsense.
+  // A longer story is a chain of short episodes: one tiny plot stretched past about
+  // ten sentences filled the rest with drift, and drift is where it stopped making sense.
+  xs: { sentences: 10, parts: 1, reinforce: 1, familiar: 2, fresh: 2, unrated: 4, repeats: 2 },
+  s: { sentences: 22, parts: 2, reinforce: 2, familiar: 3, fresh: 2, unrated: 5, repeats: 3 },
+  m: { sentences: 40, parts: 4, reinforce: 3, familiar: 4, fresh: 3, unrated: 6, repeats: 4 },
+};
+export type StorySize = keyof typeof STORY_SIZES;
 
 /**
  * The words for one story.
@@ -35,12 +40,16 @@ export function pickStoryWords(
   scores: Record<string, number>,
   vocabulary: readonly string[],
   lang: Lang,
+  size: StorySize,
   random: () => number = Math.random,
 ): StoryWords {
-  const shuffled = [...new Set(vocabulary)]
-    .map((word) => ({ word, key: random() }))
-    .sort((a, b) => a.key - b.key)
-    .map(({ word }) => word);
+  const counts = STORY_SIZES[size];
+  const shuffle = (words: readonly string[]) =>
+    [...new Set(words)]
+      .map((word) => ({ word, key: random() }))
+      .sort((a, b) => a.key - b.key)
+      .map(({ word }) => word);
+  const shuffled = shuffle(vocabulary);
 
   const rated = shuffled
     .map((word) => ({ word, score: scores[`${lang}.${word}`] }))
@@ -49,15 +58,15 @@ export function pickStoryWords(
   const reinforce = rated
     .filter((entry) => entry.score <= 0)
     .sort((a, b) => a.score - b.score)
-    .slice(0, REINFORCE);
+    .slice(0, counts.reinforce);
   const familiar = rated
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, FAMILIAR)
+    .slice(0, counts.familiar)
     .map((entry) => entry.word);
   const fresh = shuffled
     .filter((word) => scores[`${lang}.${word}`] === undefined)
-    .slice(0, rated.length === 0 ? FRESH_WHEN_UNRATED : FRESH);
+    .slice(0, rated.length === 0 ? counts.unrated : counts.fresh);
 
   return { reinforce, familiar, fresh };
 }
@@ -112,4 +121,39 @@ export function markWords(text: string, words: readonly string[], lang: Lang): S
 export function wordsMissing(paragraphs: readonly string[], words: readonly string[], lang: Lang): string[] {
   const found = new Set(markWords(paragraphs.join('\n'), words, lang).map((part) => part.word));
   return words.filter((word) => !found.has(word));
+}
+
+export interface StoryUnit {
+  /** The practised word in this unit, or null. */
+  word: string | null;
+  parts: StoryPart[];
+}
+
+/**
+ * A sentence cut at its spaces, so that a picture can sit over one word and the
+ * line still wraps. Punctuation stays with the word it touches.
+ */
+export function layoutLine(text: string, words: readonly string[], lang: Lang): StoryUnit[] {
+  const units: StoryUnit[] = [];
+  let open = false;
+  const add = (part: StoryPart) => {
+    if (!open) {
+      units.push({ word: null, parts: [] });
+      open = true;
+    }
+    const unit = units[units.length - 1];
+    unit.parts.push(part);
+    unit.word ??= part.word;
+  };
+  for (const part of markWords(text, words, lang)) {
+    if (part.word) {
+      add(part);
+      continue;
+    }
+    for (const piece of part.text.split(/(\s+)/u)) {
+      if (/^\s+$/u.test(piece)) open = false;
+      else if (piece) add({ text: piece, word: null });
+    }
+  }
+  return units;
 }

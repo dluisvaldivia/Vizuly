@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Lang } from '../aac/types';
 import type { SpeechSource, SpeechStatus } from './types';
 import { createDeepgramSource } from './deepgram';
+import { hasVoiceAccess, voiceToken } from './voiceAccess';
 
 export type { SpeechStatus } from './types';
 
@@ -54,7 +55,7 @@ export interface UseSpeechResult {
   interim: string;
   /** Adult-facing diagnostic. Never shown to the child. */
   error: string | null;
-  /** True when speech can work at all: mic API present and a key configured. */
+  /** True when speech can work at all: mic API present and a Worker configured. */
   isAvailable: boolean;
   /**
    * Live microphone loudness, 0 to 1, as a ref rather than state.
@@ -150,11 +151,10 @@ export function useSpeech(
   }, [options?.onDeviceChange]);
 
   if (sourceRef.current === null) {
-    const key = import.meta.env.VITE_DEEPGRAM_API_KEY ?? '';
-    sourceRef.current = createDeepgramSource(key);
+    sourceRef.current = createDeepgramSource(voiceToken);
   }
 
-  const isAvailable = sourceRef.current?.isAvailable() ?? false;
+  const isAvailable = (sourceRef.current?.isAvailable() ?? false) && hasVoiceAccess();
 
   // Stable, so the meter's animation loop is never torn down and restarted by a
   // re-render. Reads through the ref rather than closing over the source.

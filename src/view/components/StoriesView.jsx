@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+  STORY_SIZES,
   STORY_THEMES,
   cardWords,
+  layoutLine,
   listDecks,
-  markWords,
   pickStoryWords,
   pictogramImageUrl,
   useWordCards,
@@ -12,15 +13,17 @@ import {
 import { requestStory } from '../../controllers/syncController.js';
 import { useLongPress } from '../hooks/useLongPress.js';
 
-const LENGTHS = [5, 10, 15];
+const SIZES = Object.keys(STORY_SIZES);
+const EXTRA_TENSES = ['past', 'future'];
 const NO_WORDS = [];
 
 /**
  * Stories written from the words this child has been practising.
  *
- * The text is for the adult to read aloud. Beside each paragraph are the
- * pictograms of the practised words in it, the same symbols the cards show, and
- * a tap says the word as anywhere else. Saved stories need no network.
+ * The text is for the adult to read aloud, one sentence to a line. Each practised
+ * word has its pictogram above it, the same symbol the card shows, so the adult
+ * can point at it and the child can say it. A tap says the word as anywhere else.
+ * Saved stories need no network.
  */
 export default function StoriesView({
   lang,
@@ -37,7 +40,8 @@ export default function StoriesView({
 }) {
   const t = LABELS[lang];
   const [openId, setOpenId] = useState(null);
-  const [minutes, setMinutes] = useState(LENGTHS[0]);
+  const [size, setSize] = useState(SIZES[0]);
+  const [tenses, setTenses] = useState(NO_WORDS);
   const [theme, setTheme] = useState(STORY_THEMES[0].id);
   const [status, setStatus] = useState('');
   const [writing, setWriting] = useState(false);
@@ -50,8 +54,11 @@ export default function StoriesView({
     () => listDecks(lang).flatMap((deck) => cardWords(deck, { age }).map((w) => w.word)),
     [lang, age],
   );
-  const plan = useMemo(() => pickStoryWords(scores, vocabulary, lang), [scores, vocabulary, lang]);
+  const plan = useMemo(() => pickStoryWords(scores, vocabulary, lang, size), [scores, vocabulary, lang, size]);
   const planned = [...plan.reinforce.map((r) => r.word), ...plan.familiar, ...plan.fresh];
+
+  const toggleTense = (tense) =>
+    setTenses((current) => (current.includes(tense) ? current.filter((t) => t !== tense) : [...current, tense]));
 
   const { cards } = useWordCards(story ? story.words : NO_WORDS, lang, revision);
   const { cards: themeCards } = useWordCards(
@@ -70,13 +77,14 @@ export default function StoriesView({
     setWriting(true);
     setStatus(t.writing);
     try {
-      const result = await requestStory({ lang, age, minutes, theme, ...plan });
+      const result = await requestStory({ lang, age, size, tenses, theme, ...plan });
       const saved = {
         id: crypto.randomUUID(),
         at: Date.now(),
         lang,
         theme,
-        minutes,
+        size,
+        tenses,
         title: result.title,
         paragraphs: result.paragraphs,
         words: planned,
@@ -108,26 +116,16 @@ export default function StoriesView({
           {t.back}
         </button>
         <h2 className="stories__title">{story.title}</h2>
-        {story.paragraphs.map((paragraph, index) => {
-          const parts = markWords(paragraph, story.words, story.lang);
-          const used = [...new Set(parts.map((part) => part.word).filter(Boolean))];
-          return (
-            <div key={index} className="stories__paragraph">
-              <p>
-                {parts.map((part, at) =>
-                  part.word ? <strong key={at} className="stories__word">{part.text}</strong> : part.text,
-                )}
-              </p>
-              {used.length > 0 ? (
-                <ul className="stories__pictos">
-                  {used.map((word) => (
-                    <StoryPicto key={word} word={word} card={cardFor(word)} labels={t} onSpeak={onSpeak} onFix={onFix} />
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          );
-        })}
+        {story.paragraphs.map((paragraph, index) => (
+          <p key={index} className="stories__line">
+            {layoutLine(paragraph, story.words, story.lang).map((unit, at) => (
+              <Fragment key={at}>
+                {at > 0 ? ' ' : null}
+                <StoryUnit unit={unit} card={unit.word && cardFor(unit.word)} labels={t} onSpeak={onSpeak} onFix={onFix} />
+              </Fragment>
+            ))}
+          </p>
+        ))}
         {story.missing.length > 0 ? (
           <p className="stories__note">{`${t.missing} ${story.missing.join(', ')}.`}</p>
         ) : null}
@@ -166,15 +164,33 @@ export default function StoriesView({
 
           <h3 id="stories-length">{t.length}</h3>
           <div className="stories__lengths" role="group" aria-labelledby="stories-length">
-            {LENGTHS.map((value) => (
+            {SIZES.map((value) => (
               <button
                 key={value}
                 type="button"
-                className={`letter-cards__chip${minutes === value ? ' is-active' : ''}`}
-                aria-pressed={minutes === value}
-                onClick={() => setMinutes(value)}
+                className={`letter-cards__chip${size === value ? ' is-active' : ''}`}
+                aria-pressed={size === value}
+                onClick={() => setSize(value)}
               >
-                {t.minutes(value)}
+                {t.sizes[value]}
+              </button>
+            ))}
+          </div>
+
+          <h3 id="stories-tenses">{t.tenses}</h3>
+          <div className="stories__lengths" role="group" aria-labelledby="stories-tenses">
+            <button type="button" className="letter-cards__chip is-active" aria-pressed="true" disabled>
+              {t.present}
+            </button>
+            {EXTRA_TENSES.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`letter-cards__chip${tenses.includes(value) ? ' is-active' : ''}`}
+                aria-pressed={tenses.includes(value)}
+                onClick={() => toggleTense(value)}
+              >
+                {t[value]}
               </button>
             ))}
           </div>
@@ -199,7 +215,7 @@ export default function StoriesView({
               <li key={item.id}>
                 <button type="button" className="stories__item" onClick={() => setOpenId(item.id)}>
                   <span>{item.title}</span>
-                  <small>{t.minutes(item.minutes)}</small>
+                  <small>{item.size ? t.sizes[item.size] : t.minutes(item.minutes)}</small>
                 </button>
               </li>
             ))}
@@ -210,30 +226,38 @@ export default function StoriesView({
   );
 }
 
-/** One practised word: tap to hear it, long press to fix its symbol. */
-function StoryPicto({ word, card, labels, onSpeak, onFix }) {
+/**
+ * One word of a sentence. A practised word stands under its pictogram: tap to
+ * hear it, long press to fix its symbol.
+ */
+function StoryUnit({ unit, card, labels, onSpeak, onFix }) {
   const [speaking, setSpeaking] = useState(false);
   const fix = useCallback(() => card && onFix(card), [card, onFix]);
   const press = useLongPress(fix, {
     onTap: () => card && onSpeak(card, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) }),
   });
+  const text = unit.parts.map((part, at) =>
+    part.word ? <strong key={at} className="stories__word">{part.text}</strong> : part.text,
+  );
+  if (!unit.word) return <span>{text}</span>;
 
+  const missed = card?.pictogramId === null;
   return (
-    <li>
+    <span className="stories__unit">
       <button
         type="button"
-        className={`stories__picto${speaking ? ' is-speaking' : ''}`}
+        className={`stories__picto${missed ? ' stories__picto--miss' : ''}${speaking ? ' is-speaking' : ''}`}
         {...press}
-        aria-label={`${word}. ${labels.hear}`}
+        aria-label={missed ? labels.noPicto(unit.word) : labels.hear(unit.word)}
       >
-        {!card ? null : card.pictogramId === null ? (
+        {missed ? (
           <span aria-hidden="true">?</span>
-        ) : (
+        ) : card ? (
           <img src={pictogramImageUrl(card.pictogramId, 300)} alt="" draggable="false" />
-        )}
+        ) : null}
       </button>
-      <span aria-hidden="true">{word}</span>
-    </li>
+      <span>{text}</span>
+    </span>
   );
 }
 
@@ -241,7 +265,12 @@ const LABELS = {
   es: {
     heading: 'Cuentos',
     theme: 'Tema',
-    length: 'Duración',
+    length: 'Longitud',
+    sizes: { xs: 'Muy corto', s: 'Corto', m: 'Mediano' },
+    tenses: 'Tiempos verbales',
+    present: 'Presente',
+    past: 'Pasado',
+    future: 'Futuro',
     minutes: (n) => `${n} minutos`,
     practises: 'Practicará:',
     create: 'Mantén pulsado para crear el cuento',
@@ -251,7 +280,8 @@ const LABELS = {
     back: 'Volver a los cuentos',
     remove: 'Mantén pulsado para borrar este cuento',
     missing: 'En este cuento no salen:',
-    hear: 'Toca para oír la palabra.',
+    hear: (word) => `Oír: ${word}`,
+    noPicto: (word) => `Sin pictograma para ${word}`,
     errors: {
       daily_limit: 'Ya se han creado todos los cuentos de hoy. Mañana habrá más.',
       story_in_progress: 'Ya se está escribiendo un cuento. Espera un momento.',
@@ -266,6 +296,11 @@ const LABELS = {
     heading: 'Stories',
     theme: 'Theme',
     length: 'Length',
+    sizes: { xs: 'Very short', s: 'Short', m: 'Medium' },
+    tenses: 'Tenses',
+    present: 'Present',
+    past: 'Past',
+    future: 'Future',
     minutes: (n) => `${n} minutes`,
     practises: 'It will practise:',
     create: 'Hold to write the story',
@@ -275,7 +310,8 @@ const LABELS = {
     back: 'Back to stories',
     remove: 'Hold to delete this story',
     missing: 'These do not appear in this story:',
-    hear: 'Tap to hear the word.',
+    hear: (word) => `Hear: ${word}`,
+    noPicto: (word) => `No pictogram for ${word}`,
     errors: {
       daily_limit: "Today's stories are all written. There will be more tomorrow.",
       story_in_progress: 'A story is already being written. Wait a moment.',

@@ -71,6 +71,7 @@ vi.mock('@deepgram/sdk', () => ({
 }));
 
 const { createDeepgramSource } = await import('./deepgram');
+const token = () => Promise.resolve('token');
 
 const track = {
   stop: vi.fn(),
@@ -154,7 +155,7 @@ describe('session lifecycle', () => {
     // The reported bug: press, let it stop, press again straight away, and the
     // previous session's flush timer abandoned the new one while its socket's
     // close handler pushed the UI back to idle underneath it.
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     const first = makeCallbacks();
     await source.start('es', first);
@@ -180,7 +181,7 @@ describe('session lifecycle', () => {
 
   it('drops a late transcript from a session the child has moved on from', async () => {
     // Otherwise the tail of one utterance is glued onto the front of the next.
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     const first = makeCallbacks();
     await source.start('es', first);
@@ -197,7 +198,7 @@ describe('session lifecycle', () => {
   it('still delivers the flushed final of the session being stopped', async () => {
     // The other half of the same rule: CloseStream exists precisely so the last
     // thing said arrives after stop was pressed.
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     const callbacks = makeCallbacks();
     await source.start('es', callbacks);
@@ -220,7 +221,7 @@ describe('session lifecycle', () => {
   it('recovers when Deepgram closes the socket on its own', async () => {
     // This is what left the button dead: the handler repainted the UI but never
     // set stopped, so the next start() found the source "already running".
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     const first = makeCallbacks();
     await source.start('es', first);
@@ -242,7 +243,7 @@ describe('session lifecycle', () => {
   });
 
   it('recovers when the socket errors', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     const first = makeCallbacks();
     await source.start('es', first);
@@ -258,7 +259,7 @@ describe('session lifecycle', () => {
   });
 
   it('does not leak a socket when stopped mid-connect', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     holdConnect = true;
     void source.start('es', makeCallbacks());
@@ -279,7 +280,7 @@ describe('session lifecycle', () => {
   it('starts cleanly even when the caller and the source disagree', async () => {
     // The backstop. However the two get out of step, a press must never be a
     // silent no-op, because that is a button that never works again.
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     const first = makeCallbacks();
     await source.start('es', first);
@@ -302,7 +303,7 @@ describe('session lifecycle', () => {
  */
 describe('microphone choice', () => {
   it('asks for exactly the chosen microphone', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     await source.start('es', makeCallbacks(), { deviceId: 'usb-mic' });
 
@@ -311,7 +312,7 @@ describe('microphone choice', () => {
   });
 
   it('falls back to the default when the chosen microphone is gone', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
     const callbacks = makeCallbacks();
     const gone = Object.assign(new Error('no such device'), { name: 'OverconstrainedError' });
     getUserMedia.mockRejectedValueOnce(gone);
@@ -326,7 +327,7 @@ describe('microphone choice', () => {
   });
 
   it('finds the chosen microphone by name when its id has changed', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
     const callbacks = makeCallbacks();
     const stale = Object.assign(new Error('no such device'), { name: 'OverconstrainedError' });
     getUserMedia.mockRejectedValueOnce(stale);
@@ -346,7 +347,7 @@ describe('microphone choice', () => {
   });
 
   it('keeps the default open when the chosen microphone is not plugged in', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
     const callbacks = makeCallbacks();
     const gone = Object.assign(new Error('no such device'), { name: 'OverconstrainedError' });
     getUserMedia.mockRejectedValueOnce(gone);
@@ -360,7 +361,7 @@ describe('microphone choice', () => {
   });
 
   it('still reports a real failure, such as a denied permission', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
     const callbacks = makeCallbacks();
     const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
     getUserMedia.mockRejectedValueOnce(denied);
@@ -372,7 +373,7 @@ describe('microphone choice', () => {
   });
 
   it('asks for no particular microphone when none was chosen', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     await source.start('es', makeCallbacks());
 
@@ -382,7 +383,7 @@ describe('microphone choice', () => {
   // Left out, browsers switch gain control on, and the meter jumps on the first
   // word. So it is always sent, and off unless the adult asked for it.
   it('turns automatic gain control off unless asked', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
 
     await source.start('es', makeCallbacks());
 
@@ -390,7 +391,7 @@ describe('microphone choice', () => {
   });
 
   it('keeps the gain choice on every microphone it tries', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
     const gone = Object.assign(new Error('no such device'), { name: 'OverconstrainedError' });
     getUserMedia.mockRejectedValueOnce(gone);
 
@@ -403,7 +404,7 @@ describe('microphone choice', () => {
   });
 
   it('reports the microphone the browser really opened', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
     const callbacks = makeCallbacks();
 
     await source.start('es', callbacks);
@@ -412,7 +413,7 @@ describe('microphone choice', () => {
   });
 
   it('does not report a microphone for a session already replaced', async () => {
-    const source = createDeepgramSource('key');
+    const source = createDeepgramSource(token);
     const first = makeCallbacks();
 
     holdMedia = true;

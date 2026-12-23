@@ -105,7 +105,7 @@ interface DeepgramTranscriptMessage {
   speech_final?: boolean;
 }
 
-export function createDeepgramSource(apiKey: string): SpeechSource {
+export function createDeepgramSource(getToken: () => Promise<string>): SpeechSource {
   let socket: Awaited<ReturnType<DeepgramClient['listen']['v1']['connect']>> | null = null;
   let stream: MediaStream | null = null;
   let audioContext: AudioContext | null = null;
@@ -303,10 +303,15 @@ export function createDeepgramSource(apiKey: string): SpeechSource {
         callbacks.onDevice?.(settings.deviceId, media.getAudioTracks()[0]?.label ?? '');
       }
 
-      const client = new DeepgramClient({ apiKey });
+      // A short-lived token, never the API key. Only needed to open the socket.
+      const token = await getToken();
+      if (stopped || gen !== generation) return;
+      if (!token) throw new Error('no voice access');
+
+      const client = new DeepgramClient({ accessToken: token });
 
       const ws = await client.listen.v1.connect({
-        Authorization: `Token ${apiKey}`,
+        Authorization: `Bearer ${token}`,
         model: MODEL,
         language: LANG_CODES[lang].deepgram,
         encoding: 'linear16',
@@ -551,8 +556,7 @@ export function createDeepgramSource(apiKey: string): SpeechSource {
   function isAvailable(): boolean {
     return (
       typeof navigator !== 'undefined' &&
-      typeof navigator.mediaDevices?.getUserMedia === 'function' &&
-      apiKey.length > 0
+      typeof navigator.mediaDevices?.getUserMedia === 'function'
     );
   }
 

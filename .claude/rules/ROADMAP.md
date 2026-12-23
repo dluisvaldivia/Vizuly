@@ -72,8 +72,9 @@ family many times over.
 - **Sync is per record** (child, rating, favourites, correction, story), with revisions and
   tombstones. First sign-in merges: what is only on the device goes up, and where both have a
   record the account wins.
-- **Stories** are written by `gpt-oss-20b` on Groq from the words the swipes picked, with the key held
-  as a Worker secret and daily limits in `worker/src/story.js`.
+- **Stories** are written by `gpt-oss-120b` on Groq from a short list of words built from the
+  swipes, with each practised word shown under its pictogram. The key is held as a Worker
+  secret and the daily limits are in `worker/src/story.js`.
 - **`VITE_SYNC_URL` and `VITE_GOOGLE_CLIENT_ID` switch it on.** CI reads both from GitHub
   repository secrets.
 - **The backend is additive and must never be load-bearing.** Rule 3 (cache-first) and rule 5
@@ -82,7 +83,8 @@ family many times over.
 - **Not synced:** the word to pictogram cache, which is derivable and whose job is to be
   local, and the look, theme and microphone settings, which belong to the device.
 
-Still unbuilt: proxying Deepgram through the Worker so that key leaves the bundle. Anything
+The Worker also holds the Deepgram key and hands out short-lived voice tokens, with no
+sign-in. Anything
 added here must not depend on a host that sleeps.
 
 ## Deployment

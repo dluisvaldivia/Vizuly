@@ -9,6 +9,7 @@ npx wrangler d1 execute vizuly --remote --file=schema.sql
 npx wrangler secret put GOOGLE_CLIENT_ID    # the OAuth web client id
 npx wrangler secret put ALLOWED_EMAILS      # comma separated, who may sign in first
 npx wrangler secret put GROQ_API_KEY        # for stories
+npx wrangler secret put DEEPGRAM_API_KEY    # microphone and recordings, Member role
 npx wrangler deploy
 ```
 
@@ -24,7 +25,7 @@ npx wrangler deploy
 
 ## Running it locally
 
-Put the three secrets in `worker/.dev.vars` (ignored by git), one `NAME=value`
+Put the secrets in `worker/.dev.vars` (ignored by git), one `NAME=value`
 per line, then:
 
 ```
@@ -36,10 +37,13 @@ and point the app at it with `VITE_SYNC_URL=http://localhost:8787`.
 
 ## Costs
 
-Story limits are in `src/story.js`: 30 story minutes a day per family, 90 across
-all families. Stories are written by `openai/gpt-oss-20b` on Groq. The free plan costs nothing and has
-its own per-minute and per-day limits; on a paid plan, set a monthly limit under
+Story limits are in `src/story.js`: 10 stories a day per family, 30 across all
+families. Stories are written by `openai/gpt-oss-120b` on Groq. The free plan costs
+nothing and has its own per-minute and per-day limits; on a paid plan, set a monthly limit under
 Settings, Billing, Limits.
+
+Voice tokens are handed to anyone using the app, without sign-in, and Deepgram has no
+spending cap, so check its usage page now and then.
 
 ## Logs
 
